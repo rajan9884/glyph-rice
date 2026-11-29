@@ -7,3 +7,6 @@ config/fonts/.uuid
 .claude/
 # Chromium writes a compiled pack into unpacked themes at runtime
 config/helium/glyph-theme/Cached Theme.pak
+# Strata writes runtime open tabs here
+config/strata/tabs.toml
+__pycache__/
