@@ -31,16 +31,7 @@ if not (vim.uv or vim.loop).fs_stat(lazypath) then
 end
 vim.opt.rtp:prepend(lazypath)
 
--- Auto-install treesitter parsers on first run
-vim.api.nvim_create_autocmd("User", {
-  pattern = "LazyDone",
-  once = true,
-  callback = function()
-    local install = require("nvim-treesitter.install")
-    install.prefer_git = false
-    install.update({ with_sync = true })
-  end,
-})
+-- Auto-install/update stays non-blocking (run :TSUpdate manually when upgrading parsers)
 
 -- Load plugins
 require("lazy").setup({
@@ -48,7 +39,7 @@ require("lazy").setup({
     { import = "plugins" },
   },
   defaults = { lazy = true },
-  checker = { enabled = true, notify = false },
+  checker = { enabled = false, notify = false },
   change_detection = { notify = false },
   rocks = { enabled = false }, -- disable luarocks (not needed)
   ui = {

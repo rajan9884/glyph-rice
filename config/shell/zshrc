@@ -38,15 +38,19 @@ if command -v direnv >/dev/null 2>&1; then
   eval "$(direnv hook zsh)"
 fi
 
-# Desktop info on login
-command -v fastfetch >/dev/null 2>&1 && fastfetch
+# Desktop info on login (skip inside tmux panes for instant splits)
+[ -z "${TMUX:-}" ] && command -v fastfetch >/dev/null 2>&1 && fastfetch
 
-# Completion
+# Completion (refresh zcompdump at most once per day)
 if [ -d /usr/share/zsh/site-functions ]; then
   fpath=(/usr/share/zsh/site-functions $fpath)
 fi
 autoload -Uz compinit
-compinit
+if [ -f "$HOME/.zcompdump" ] && [ -z "$(find "$HOME/.zcompdump" -mtime +0 2>/dev/null)" ]; then
+  compinit -C
+else
+  compinit
+fi
 
 zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'

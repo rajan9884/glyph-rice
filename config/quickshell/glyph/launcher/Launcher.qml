@@ -97,14 +97,27 @@ PanelWindow {
 
     property bool shown: false
     property real t: shown ? 1 : 0
-    Behavior on t { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
+    Behavior on t { NumberAnimation { duration: shown ? Theme.t : 90; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
+
+    property string pendingUseId: ""
+    Timer {
+        id: usesSaveT
+        interval: 150
+        onTriggered: {
+            const id = root.pendingUseId;
+            if (!id) return;
+            root.pendingUseId = "";
+            root.uses = Object.assign({}, root.uses, { [id]: (root.uses[id] ?? 0) + 1 });
+            usesFile.setText(JSON.stringify(root.uses));
+        }
+    }
 
     function open() {
-        input.text = "";
+        if (input.text) input.text = "";
         menuOpen = false;
-        mode = 0;
-        sel = 0;
-        flick.contentY = 0;
+        if (mode !== 0) mode = 0;
+        if (sel !== 0) sel = 0;
+        if (flick.contentY !== 0) flick.contentY = 0;
         shown = true;
         input.forceActiveFocus();
     }
@@ -117,7 +130,7 @@ PanelWindow {
         if (row.length) sel = row.reduce((a, x) => Math.abs(x.col - c.col) < Math.abs(a.col - c.col) ? x : a).k;
     }
     function launch() {
-        if (!shown) return; // Theme.t fades and still catches clicks: second click of double — second window
+        if (!shown) return; // fade still catches clicks: second click of double — second window
         if (mode === 3) {
             if (calcOut) Quickshell.execDetached(["wl-copy", "--", calcOut]);
             return close();
@@ -125,12 +138,15 @@ PanelWindow {
         const it = cur;
         if (!it) return;
         if (it.keep) return it.run();
+        const id = it.id;
+        const run = it.run;
         close();
-        if (it.id) {
-            uses = Object.assign({}, uses, { [it.id]: (uses[it.id] ?? 0) + 1 });
-            usesFile.setText(JSON.stringify(uses));
+        run();
+        // Defer recent-count state rebuild + disk write until after the app spawns and overlay begins closing
+        if (id) {
+            pendingUseId = id;
+            usesSaveT.restart();
         }
-        it.run();
     }
 
     FileView {
@@ -518,12 +534,12 @@ PanelWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
-            textFormat: Text.StyledText
             readonly property var hl: cell.modelData.hl ?? []
-            text: [...cell.modelData.name].map((c, i) => {
+            textFormat: hl.length ? Text.StyledText : Text.PlainText
+            text: hl.length ? [...cell.modelData.name].map((c, i) => {
                 const e = c === "<" ? "&lt;" : c === "&" ? "&amp;" : c;
                 return hl.includes(i) ? `<font color="${Theme.fg}">${e}</font>` : e;
-            }).join("")
+            }).join("") : cell.modelData.name
             font { family: Theme.ui; pixelSize: 14 }
             color: cell.on ? Theme.fg : Theme.grey
         }

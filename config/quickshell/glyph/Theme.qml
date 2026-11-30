@@ -68,7 +68,7 @@ Singleton {
 
     // glide: ease-out-quart, no overshoot — like bezier glide in hypr
     readonly property var glide: [0.25, 1, 0.5, 1, 1, 1]
-    readonly property int t: 350
+    readonly property int t: 180
 
 // wallpaper drawn from copy under screen (picker makes, magick): original may be 40 MB png, loads seconds.
 // Note: if the cached copy is missing (cache cleared or path entered manually), show dot grid and orb until picker opens

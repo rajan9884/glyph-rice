@@ -74,7 +74,7 @@ Singleton {
     readonly property string layout: kbd.slice(0, 2).toLowerCase() // "English (US)" → en
 
 // ---- recording and airplane mode: same ones turned on by hypr binds, so polling. Night light — shared with demonshot, in its rules.json
-// Caveat: polls via pgrep every 3s; if overhead becomes noticeable, watch processes via systemd-run --scope ----
+// toggleRec/recSync/toggleAir/vpnSyncT trigger immediate polls; 10s interval catches external changes with minimal forks ----
     property bool rec: false
     readonly property bool night: Rules.store.night
     property bool air: false
@@ -99,7 +99,7 @@ Singleton {
             }
         }
     }
-    Timer { running: true; repeat: true; interval: 3000; triggeredOnStart: true; onTriggered: poll.running = true }
+    Timer { running: true; repeat: true; interval: 10000; triggeredOnStart: true; onTriggered: poll.running = true }
 
     function sh(c) { Quickshell.execDetached(["sh", "-c", c]); }
     // recording settings from Theme.state (quick/Rec) → gpu-screen-recorder flags; screenshot tool takes them too
