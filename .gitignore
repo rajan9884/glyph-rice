@@ -9,4 +9,5 @@ config/fonts/.uuid
 config/helium/glyph-theme/Cached Theme.pak
 # Strata writes runtime open tabs here
 config/strata/tabs.toml
+# Python bytecode from running local tests/scripts
 __pycache__/

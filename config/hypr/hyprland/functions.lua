@@ -78,16 +78,56 @@ local function move_actions(win)
     end
 end
 
--- special ws: open/close, and if empty — launch its app from vars.apps (caelestia toggle replacement).
--- apps read on press, not on load: user.lua loads after binds and changes them there
+local state = os.getenv("XDG_STATE_HOME")
+local config = os.getenv("XDG_CONFIG_HOME")
+local home = os.getenv("HOME")
+local app_dir = ((state and state ~= "") and state or home .. "/.local/state") .. "/rice/glyph-apps/"
+local system_apps_path = "/quickshell/glyph/prefs/system-apps.py"
+
+local function system_apps()
+    if config and config ~= "" then
+        local path = config .. system_apps_path
+        local file = io.open(path, "r")
+        if file then
+            file:close()
+            return path
+        end
+    end
+    return home .. "/.config" .. system_apps_path
+end
+
+local function shell_arg(value)
+    return "'" .. value:gsub("'", "'\\''") .. "'"
+end
+
+-- Prefs writes desktop IDs; read them on press so changes need no Hyprland reload.
+local function launch_app(role, fallback)
+    local file = io.open(app_dir .. role, "r")
+    local id
+    if file then
+        id = file:read("*l")
+        file:close()
+    end
+    if id and id ~= "" then
+        local helper = "python3 " .. shell_arg(system_apps())
+        local command = id == "/system"
+            and (helper .. " launch " .. shell_arg(role))
+            or ("(" .. helper .. " launch-id " .. shell_arg(id) .. " || gtk-launch -- " .. shell_arg(id .. ".desktop") .. ")")
+        local has_fallback = fallback and fallback ~= ""
+        hl.exec_cmd(has_fallback and (command .. " || (" .. fallback .. ")") or command)
+    elseif fallback and fallback ~= "" then
+        hl.exec_cmd(fallback)
+    end
+end
+
+-- special ws: open/close, and if empty — launch selected app (read on press so user.lua/Prefs overrides apply).
 local function toggle_special(name)
     return function()
-        local cmd = vars.apps[name]
         local has_windows = false
         for _, ws in ipairs(hl.get_workspaces()) do
             if ws.name == "special:" .. name and ws.windows > 0 then
                 has_windows = true
-                cmd = nil
+                break
             end
         end
         -- dim screen when scratchpad is empty (only for "special" workspace)
@@ -96,10 +136,10 @@ local function toggle_special(name)
             local dim = has_windows and 0.0 or 0.3
             hl.config({ decoration = { dim_special = dim } })
         end
--- show first, then launch: hypr opens window where focus was at launch time,
--- and reverse order hid the workspace as soon as window appears
+        -- show first, then launch: hypr opens window where focus was at launch time,
+        -- and reverse order hid the workspace as soon as window appears
         hl.dispatch(hl.dsp.workspace.toggle_special(name))
-        if cmd then hl.exec_cmd(cmd) end
+        if not has_windows then launch_app(name, vars.apps[name]) end
     end
 end
 
@@ -242,6 +282,7 @@ local function toggle_floating_centered()
 end
 
 return {
+    launch_app               = launch_app,
     toggle_special           = toggle_special,
     record                   = record,
     cycle_windows            = cycle_windows,

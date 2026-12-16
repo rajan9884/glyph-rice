@@ -32,7 +32,8 @@ hl.window_rule({ match = { class = "PandoraLauncher", title = "Minecraft Game Ou
 
 hl.window_rule({ match = { tag = "float" }, float = true })
 
--- Opaque Apps (Terminal, Image Viewers, Creative Software, Games) as they prefer native transparency as required
+-- Opaque Apps (Image Viewers, Creative Software, Games) as they prefer native transparency as required
+-- kitty manages its own transparency (background_opacity in kitty.conf + Theme.apply)
 hl.window_rule({
     match = {
         class =
@@ -42,6 +43,7 @@ hl.window_rule({
 })
 
 hl.window_rule({ match = { tag = "opaque_app" }, opaque = true })
+hl.window_rule({ match = { class = "kitty" }, opacity = "1 override" })
 
 -- Sized & Centered Floaters
 hl.window_rule({ match = { class = "org.quickshell", title = "Rice" }, float = true, center = true }) -- shell switcher
@@ -133,4 +135,4 @@ hl.layer_rule({ match = { namespace = "demonshot-.*" }, no_anim = true })
 -- glyph: OSD bars, island, quick settings and own modules draw their appearance themselves — compositor doesn't interfere (and doesn't slow OSD);
 -- power menu has no animation of its own — soft fade
 hl.layer_rule({ match = { namespace = "glyph-power" }, animation = "fade" })
-hl.layer_rule({ match = { namespace = "glyph-(launcher|edge|island|buds|quick|home|bar|caffeine|shot|clip|charms|vpn|deck|prefs|hot|cal|wall|back)" }, no_anim = true })
+hl.layer_rule({ match = { namespace = "glyph-(launcher|edge|island|buds|quick|home|bar|caffeine|shot|clip|charms|vpn|deck|deck-hot|prefs|hot|cal|wall|back|note)" }, no_anim = true })

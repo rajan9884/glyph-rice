@@ -22,6 +22,9 @@ PanelWindow {
     // home visible when workspace of own screen empty, not where focus is: working on second — first's home alive
     function idle(s) { return (Hyprland.monitorFor(s)?.activeWorkspace?.toplevels.values.length ?? 0) === 0; }
     readonly property bool home: visible && idle(screen)
+    // Under tiled/fullscreen windows Stage is hidden (so SysStats.cpu from RunCat doesn't redraw 2880x1800 needlessly),
+    // while under floating dialogs (pavucontrol, Rice, PiP) Home remains visible behind
+    readonly property bool covered: Hyprland.monitorFor(screen)?.activeWorkspace?.toplevels.values.some(t => !(t.lastIpcObject?.floating ?? false)) ?? false
     // values — shared across all homes (screens where home exists and visible): otherwise Binding's of neighboring homes would overwrite
     // other. Not in delegate: destroyed Binding doesn't restore value — removed widget, cava would run forever.
     // Caveat: cava runs whenever enabled in the widget list, even if it doesn't fit on the 3x3 grid
@@ -51,8 +54,17 @@ PanelWindow {
     }
     readonly property string hello: { const h = clock.date.getHours(); return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
 
+    GlassWall {
+        id: glassWall
+        active: Theme.isGlass("widgets") && root.visible
+        screenName: root.screen?.name ?? ""
+        screenW: stage.width
+        screenH: stage.height
+    }
+
     Stage {
         id: stage
+        visible: !root.covered
         // layout under bar on left; bar on top or removed from screen — half its width left, centered
         x: Theme.state.barAt === "top" || !Theme.scr(root.screen?.name, "bar") ? -39 * Theme.s : 0
 
@@ -210,16 +222,18 @@ PanelWindow {
                     Text {
                         width: parent.width
                         topPadding: 10
+                        maximumLineCount: 1
                         elide: Text.ElideRight
-                        text: root.player?.trackTitle || "Nothing on"
+                        text: Media.title || "Nothing on"
                         textFormat: Text.PlainText
                         font { family: Theme.ui; pixelSize: 26; weight: Font.DemiBold }
                         color: Theme.fg
                     }
                     Text {
                         width: parent.width
+                        maximumLineCount: 1
                         elide: Text.ElideRight
-                        text: root.player?.trackArtist ?? ""
+                        text: Media.artist
                         textFormat: Text.PlainText
                         font { family: Theme.ui; pixelSize: 15 }
                         color: Theme.grey
@@ -261,7 +275,7 @@ PanelWindow {
             id: catW
             W {
                 id: cw
-                Gif { anchors.fill: parent; playing: root.home; bg: cw.color }
+                Gif { anchors.fill: parent; playing: root.home; bg: Theme.isGlass("widgets") ? Theme.fade(Theme.s1, 0) : cw.color }
             }
         }
 
@@ -333,7 +347,7 @@ PanelWindow {
                                 width: spark.d
                                 height: spark.d
                                 radius: spark.d / 2
-                                color: up === h ? Theme.fg : up < h ? Theme.grey : Theme.s2
+                                color: up === h ? Theme.fg : up < h ? Theme.grey : Theme.isGlass("widgets") ? Theme.fade(Theme.fg, 0.14) : Theme.s2
                             }
                         }
                     }
@@ -343,13 +357,23 @@ PanelWindow {
     }
 
     component W: Rectangle {
+        id: wbox
         property int span: 1
         property bool round
         width: span * 220 + (span - 1) * 20
         height: 220
         radius: round ? 110 : Theme.corner(40)
-        color: Theme.s1
-        border { width: 1; color: Theme.s2 }
+        color: glassWall.ready ? "transparent" : Theme.surf("widgets", false)
+        border { width: glassWall.ready ? 0 : 1; color: Theme.rim("widgets") }
+        Glass {
+            wall: glassWall
+            part: "widgets"
+            rad: wbox.radius
+            rx: (wbox.parent?.x ?? 0) + stage.x / Theme.s
+            ry: wbox.parent?.y ?? 0
+            sw: stage.width
+            sh: stage.height
+        }
     }
     // round widget: dot ring lit by fraction f, number and label in center
     component RingW: Rectangle {
@@ -361,8 +385,17 @@ PanelWindow {
         width: 220
         height: 220
         radius: 110
-        color: Theme.s1
-        border { width: 1; color: Theme.s2 }
+        color: glassWall.ready ? "transparent" : Theme.surf("widgets", false)
+        border { width: glassWall.ready ? 0 : 1; color: Theme.rim("widgets") }
+        Glass {
+            wall: glassWall
+            part: "widgets"
+            rad: rw.radius
+            rx: (rw.parent?.x ?? 0) + stage.x / Theme.s
+            ry: rw.parent?.y ?? 0
+            sw: stage.width
+            sh: stage.height
+        }
         Ring { anchors { fill: parent; margins: 12 } f: rw.f; on: rw.on }
         Column {
             anchors.centerIn: parent

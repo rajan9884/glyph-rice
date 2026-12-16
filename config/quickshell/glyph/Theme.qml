@@ -148,6 +148,39 @@ Singleton {
     function on(c) { return lum(c) > 0.18 ? "#000000" : "#FFFFFF"; }
 
     function fade(c, a) { return Qt.rgba(c.r, c.g, c.b, a); }
+    // Lucent (Nothing OS 5): per-element transparency (bar, deck, widgets, term, quick, panels, island)
+    readonly property var glassParts: ["bar", "deck", "widgets", "term", "quick", "panels", "island"]
+    function isGlass(part) { return !!(st.glass && st.glass[part]); }
+    function setGlass(part, on) {
+        const g = Object.assign({}, st.glass || {});
+        if (on) g[part] = true;
+        else delete g[part];
+        st.glass = g;
+    }
+    function setAllGlass(on) {
+        const g = {};
+        if (on) for (const k of glassParts) g[k] = true;
+        st.glass = g;
+    }
+    function glassFillAlpha(alpha, frosted) {
+        const v = alpha === undefined ? st.glassAlpha : alpha;
+        const f = frosted === undefined ? (Rules.blurOn && !!wall) : frosted;
+        const t = Math.max(15, Math.min(85, v)) / 100;
+        // In light theme a white veil dims wallpaper more than black due to sRGB gamma — keep it lighter
+        const a = light ? Math.max(0.10, (1 - t) * 0.65) : Math.max(0.14, 1 - t);
+        // without blur or wallpaper, slightly denser so text remains readable over busy windows
+        return f ? a : Math.min(0.88, a + 0.24);
+    }
+    function glassTileAlpha(alpha, frosted) {
+        const v = alpha === undefined ? st.glassAlpha : alpha;
+        const f = frosted === undefined ? (Rules.blurOn && !!wall) : frosted;
+        const t = Math.max(15, Math.min(85, v)) / 100;
+        const a = light ? Math.max(0.14, (0.82 - t * 0.65) * 0.68) : Math.max(0.22, 0.82 - t * 0.65);
+        return f ? a : Math.min(0.92, a + 0.18);
+    }
+    function surf(part, frosted) { return isGlass(part) ? fade(s1, glassFillAlpha(undefined, frosted)) : s1; }
+    function tile(part, frosted) { return isGlass(part) ? fade(s2, glassTileAlpha(undefined, frosted)) : s2; }
+    function rim(part) { return isGlass(part) ? fade(fg, light ? 0.14 : 0.16) : s2; }
     // panel, tile, pill corner radius — per corners setting (prefs → WINDOWS → panels): 0 straight, 100 as intended
     function corner(px) { return px * st.corners / 100; }
     // clock per 12/24 setting: «09» or «9»
@@ -177,10 +210,19 @@ Singleton {
             property var tones: []        // wallpaper tones, written by quantizer; empty — gray wallpaper or no image
             property string variant: "tonalspot" // how wallpaper tone becomes palette, id from schemes.js (VARIANTS)
             property bool dnd: false  // new not shown, critical — always
+            property bool notifyCapsLock: true
+            property bool notifyNumLock: true
+            property bool notifyLayout: true
+            property bool notifyPower: true
+            property var notifyLowBattery: null // for older configs, fall back to previous general power flag
+            property bool notifyFullscreen: true
+            property var mutedNoteApps: ({}) // key → {name, mode}; legacy string value means off
+            property var noteReminders: ({}) // note filename → deadline in Unix ms
             property int unread: 0    // for lock
             // ---- what settings (prefs) spin ----
             property var widgets: ["weather", "calendar", "cpu", "player", "buds", "system"] // bento home in order, see kinds
             property bool clock24: true
+            property var weatherPlace: null // { label, lat, lon }; null — automatic location
             property bool blink: true      // colon of clock blinks
             property string name: ""       // in greeting; empty — $USER
             property bool grid: true       // dot grid on wallpaper
@@ -195,6 +237,8 @@ Singleton {
             property string gifDir: ""     // empty — ~/Pictures/Gifs
             property int rounding: 20      // hypr windows
             property int corners: 100      // shell panel angles, % of own; circles remain circles (Theme.corner)
+            property var glass: ({})       // Lucent per-element transparency: { bar, deck, widgets, term, quick, panels, island }
+            property int glassAlpha: 55    // Lucent transparency strength, % (15..85; higher = more transparent)
             property bool edges: true      // Glyph edges (volume/brightness, flashes, progress)
             property int briSteps: 20      // brightness keys: scale divisions, 40/20/10 — step 2.5/5/10 %
             property bool quickHover: true // quick settings by hover on right edge
@@ -228,6 +272,9 @@ Singleton {
 // Back to demonshot: `rice switch` does hyprctl reload, its applyAll will repaint
     function hypr(lua) { Quickshell.execDetached(["hyprctl", "eval", lua]); }
 
+    // kitty includes this file after its own config (used only for Lucent dynamic background opacity)
+    FileView { id: kitty; path: Quickshell.env("HOME") + "/.config/demonshot/kitty.conf"; printErrors: false }
+
     // 16 ANSI from concept: pastel only for terminal. Light theme rearranges them (make)
     readonly property var ansi: ["#0E0E0E", "#D71921", "#9BB59A", "#D9C38A", "#8EA3C2", "#B79BC2", "#8FB8B8", "#C9C9C9",
                                  "#4A4A4A", "#F0434B", "#B5CCB4", "#E8D6A8", "#AABBD4", "#CDB6D6", "#ABCDCD", "#F2F2F2"]
@@ -239,12 +286,21 @@ Singleton {
         const c = x => `"rgb(${hex(x)})"`;
         // shadow: in dark — barely noticeable white glow, in light — soft black
         const shadow = light ? "rgba(0000002E)" : `rgba(${hex(fg)}1A)`;
+        // Lucent: shell layers draw glass themselves via GlassWall (0 ms Hyprland blur); for transparent kitty enable xray,
+        // so the screen isn't re-blurred on every character, without touching passes/size/noise from variables.lua/user.lua
+        const termGlass = isGlass("term");
         hypr(`hl.config({ general = { gaps_in = ${g ? 0 : r.gapsIn}, gaps_out = ${g ? 0 : r.gapsOut}, border_size = ${g ? 1 : r.border}, allow_tearing = ${g}, `
            + `col = { active_border = ${c(fg)}, inactive_border = ${c(s3)} } }, `
-           + `decoration = { rounding = ${g ? 0 : st.rounding}, blur = { enabled = ${Rules.blurOn} }, shadow = { enabled = ${Rules.shadowOn}, color = "${shadow}" } }, `
+           + `decoration = { rounding = ${g ? 0 : st.rounding}, blur = { enabled = ${Rules.blurOn}, xray = ${termGlass} or require("variables").blurXray }, `
+           + `shadow = { enabled = ${Rules.shadowOn}, color = "${shadow}" } }, `
            + `group = { col = { border_active = ${c(fg)}, border_inactive = ${c(s3)}, border_locked_active = ${c(fg)}, border_locked_inactive = ${c(mute)} }, `
            + `groupbar = { font_family = "${mono}", text_color = ${c(fg)}, col = { active = ${c(s3)}, inactive = ${c(s1)}, locked_active = ${c(s3)}, locked_inactive = ${c(s1)} } } }, `
            + `misc = { background_color = ${c(bg)} } })`);
+        const termAlpha = termGlass ? Math.max(0.22, Math.min(0.92, glassFillAlpha(st.glassAlpha, Rules.blurOn) + (light ? 0.14 : 0.08))).toFixed(2) : "1";
+        kitty.setText("# glyph: written by Theme.apply() (opacity only; colors/font stay in kitty.conf)\n"
+            + "dynamic_background_opacity yes\n"
+            + `background_opacity ${termAlpha}\n`);
+        Quickshell.execDetached(["pkill", "-USR1", "-x", "kitty"]);
     }
 
     // gtk and qt — only on color change (shell.qml): apply() called on each rounding step too. Templates — own term/

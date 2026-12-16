@@ -15,7 +15,25 @@ Scope {
     id: root
 
     // flash and island — under bar if top and exists on focused screen (there they stand)
-    readonly property bool underBar: Theme.state.barAt === "top" && Theme.scr(Hyprland.focusedMonitor?.name, "bar")
+    readonly property var monitor: Hyprland.focusedMonitor
+    readonly property var noteScreen: Quickshell.screens.find(s => s.name === monitor?.name) ?? null
+    readonly property bool underBar: Theme.state.barAt === "top" && Theme.scr(monitor?.name, "bar")
+    readonly property bool popupsAllowed: {
+        if (Theme.state.notifyFullscreen) return true;
+        const active = monitor?.activeWorkspace;
+        const focused = Hyprland.activeToplevel?.workspace;
+        return !fullscreen(active) && !(focused !== active && focused?.monitor === monitor && fullscreen(focused));
+    }
+    function fullscreen(workspace) {
+        return workspace?.toplevels.values.some(t => t.wayland?.fullscreen) ?? false;
+    }
+    onPopupsAllowedChanged: {
+        if (popupsAllowed) return;
+        note = null;
+        noteT.stop();
+        stack.clear();
+        refs = {};
+    }
 
     // ---- right: volume and brightness ----
     property string kind: "vol"
@@ -49,6 +67,7 @@ Scope {
     readonly property int most: 4
     // tile into stack: c — { app, summary, body, icon (icon theme), glyph (nerd font), crit }; ref — notification, for action
     function push(c, ref) {
+        if (!popupsAllowed) return;
         root.note = { urgency: c.crit ? NotificationUrgency.Critical : NotificationUrgency.Normal };
         noteT.restart();
         const key = String(++root.seq);
@@ -66,21 +85,40 @@ Scope {
         }
     }
 
-// ---- power: charge plugged/unplugged, full, draining (15% — warn, 5% — red). Tile into island,
-// bypassing notification history. armed — not at start ----
+    // Keyboard state read from Hyprland, same as for the layout indicator in the bar.
+    property string previousLayout: Sys.kbd
+    Connections {
+        target: Sys
+        function onKbdChanged() {
+            const previous = root.previousLayout;
+            root.previousLayout = Sys.kbd;
+            if (previous && Sys.kbd && Theme.state.notifyLayout) root.keyboardNotice("Keyboard layout", Sys.kbd);
+        }
+        function onKeyboardLockChanged(key, enabled) {
+            if (key === "Caps Lock" ? Theme.state.notifyCapsLock : Theme.state.notifyNumLock)
+                root.keyboardNotice(key, enabled ? "On" : "Off");
+        }
+    }
+    function keyboardNotice(summary, body) {
+        if (armed && !Theme.state.dnd) push({ app: "keyboard", summary, body, glyph: "\u{F030C}" });
+    }
+
+    // ---- power: charge plugged/unplugged, full, draining (15% — warn, 5% — red). Tile into island,
+    // bypassing notification history. armed — not at start ----
     readonly property var bat: UPower.displayDevice
     readonly property int pct: Math.round((bat?.percentage ?? 0) * 100)
     property int warned: 100
     function hm(s) { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} m` : `${m} m`; }
-    function power(summary, glyph, crit, time) {
-        if (root.armed && root.bat?.isLaptopBattery) root.push({ app: "power", summary, body: `${root.pct}%` + (time ? ` · ${time}` : ""), glyph, crit: !!crit });
+    function power(summary, glyph, time, warning = false, crit = false) {
+        const enabled = warning ? (Theme.state.notifyLowBattery ?? Theme.state.notifyPower) : Theme.state.notifyPower;
+        if (root.armed && enabled && root.bat?.isLaptopBattery) root.push({ app: "power", summary, body: `${root.pct}%` + (time ? ` · ${time}` : ""), glyph, crit });
     }
     Connections {
         target: UPower
         function onOnBatteryChanged() {
             root.warned = 100;
-            if (UPower.onBattery) root.power("On battery", "\u{F0079}", false, root.bat.timeToEmpty ? `${root.hm(root.bat.timeToEmpty)} left` : "");
-            else root.power("Charging", "\u{F0084}", false, root.bat.timeToFull ? `full in ${root.hm(root.bat.timeToFull)}` : "");
+            if (UPower.onBattery) root.power("On battery", "\u{F0079}", root.bat.timeToEmpty ? `${root.hm(root.bat.timeToEmpty)} left` : "");
+            else root.power("Charging", "\u{F0084}", root.bat.timeToFull ? `full in ${root.hm(root.bat.timeToFull)}` : "");
         }
     }
     Connections {
@@ -88,8 +126,8 @@ Scope {
         function onStateChanged() { if (root.bat.state === UPowerDeviceState.FullyCharged && !UPower.onBattery) root.power("Fully charged", "\u{F0079}"); }
         function onPercentageChanged() {
             if (!UPower.onBattery) return;
-            if (root.pct <= 5 && root.warned > 5) { root.warned = 5; root.power("Battery critical", "\u{F0083}", true, "plug in now"); }
-            else if (root.pct <= 15 && root.warned > 15) { root.warned = 15; root.power("Battery low", "\u{F0083}", false, "plug in soon"); }
+            if (root.pct <= 5 && root.warned > 5) { root.warned = 5; root.power("Battery critical", "\u{F0083}", "plug in now", true, true); }
+            else if (root.pct <= 15 && root.warned > 15) { root.warned = 15; root.power("Battery low", "\u{F0083}", "plug in soon", true); }
         }
     }
     function dismiss(key) { for (let i = 0; i < stack.count; i++) if (stack.get(i).key === key) return stack.setProperty(i, "leaving", true); }
@@ -102,7 +140,8 @@ Scope {
 
     Edge {
         id: top
-        shown: !!root.note && Theme.state.edges
+        shown: root.popupsAllowed && !!root.note && Theme.state.edges
+        screen: root.noteScreen
         anchors.top: true
         margins.top: root.underBar ? Math.ceil(78 * Theme.s) : 0
         implicitWidth: Math.ceil(640 * Theme.s)
@@ -131,7 +170,9 @@ Scope {
     // collapses — lower ones pull up. Own life for each 4 s, hover on stack holds all.
     // Fixed-size window (under most tiles), mouse caught only by the stack itself
     PanelWindow {
-        visible: stack.count > 0
+        id: islWin
+        visible: root.popupsAllowed && stack.count > 0
+        screen: root.noteScreen
         anchors.top: true
         margins.top: root.underBar ? Math.ceil(78 * Theme.s) : 0
         implicitWidth: Math.ceil(600 * Theme.s)
@@ -141,6 +182,16 @@ Scope {
         mask: Region { item: col }
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "glyph-island"
+
+        readonly property real screenW: (screen?.width ?? Quickshell.screens[0]?.width ?? 1920) / Theme.s
+        readonly property real screenH: (screen?.height ?? Quickshell.screens[0]?.height ?? 1080) / Theme.s
+        GlassWall {
+            id: islGlass
+            active: Theme.isGlass("island") && islWin.visible
+            screenName: islWin.screen?.name ?? ""
+            screenW: islWin.screenW
+            screenH: islWin.screenH
+        }
 
         Stage {
             Column {
@@ -179,6 +230,7 @@ Scope {
                         Timer { running: !c.leaving && !hov.hovered; interval: 4000; onTriggered: root.dismiss(c.key) }
 
                         Rectangle {
+                            id: pillBox
                             width: 140 + (600 - 140) * c.grow
                             height: 40 + (c.full - 40) * c.grow
                             x: (600 - width) / 2
@@ -186,8 +238,18 @@ Scope {
                             opacity: c.drop
                             radius: Theme.corner(Math.min(34, height / 2))
                             clip: true
-                            color: Theme.s1
-                            border { width: 1; color: c.crit ? Theme.red : Theme.fg }
+                            color: islGlass.ready ? "transparent" : Theme.surf("island", false)
+                            border { width: islGlass.ready ? 0 : 1; color: c.crit ? Theme.red : Theme.isGlass("island") ? Theme.fade(Theme.fg, Theme.light ? 0.35 : 0.45) : Theme.fg }
+                            Glass {
+                                wall: islGlass
+                                part: "island"
+                                rad: pillBox.radius
+                                rim: c.crit ? Theme.red : Theme.fade(Theme.fg, Theme.light ? 0.35 : 0.45)
+                                rx: (islWin.screenW - 600) / 2 + pillBox.x
+                                ry: (root.underBar ? 78 : 0) + col.y + c.y + pillBox.y
+                                sw: islWin.screenW
+                                sh: islWin.screenH
+                            }
 
                             // content — full size centered: text width doesn't change while tile grows
                             Item {
@@ -203,7 +265,7 @@ Scope {
                                     width: 54
                                     height: 54
                                     radius: 27
-                                    color: Theme.s2
+                                    color: Theme.tile("island")
                                     Icon { anchors.centerIn: parent; visible: !img.visible; text: c.glyph || "\u{F009A}"; font.pixelSize: 24 }
                                     Image {
                                         id: img
@@ -285,7 +347,7 @@ Scope {
     }
 
     // ---- bottom: task progress, without it — running focus timer (one bar, without capsule: hangs tens of minutes) ----
-    readonly property var task: Notes.task
+    readonly property var task: popupsAllowed ? Notes.task : null
     readonly property real progress: task ? Math.max(0, Math.min(100, task.hints.value ?? 0)) / 100 : Focus.f
     Connections {
         target: Focus
@@ -293,6 +355,7 @@ Scope {
     }
     Edge {
         shown: (!!root.task || Focus.running) && Theme.state.edges
+        screen: root.noteScreen
         anchors.bottom: true
         implicitWidth: Math.ceil(1100 * Theme.s)
         implicitHeight: Math.ceil(110 * Theme.s)
@@ -332,8 +395,8 @@ Scope {
         width: vertical ? Math.max(52, box.width + 24) : box.width + 32
         height: vertical ? box.height + 36 : 52
         radius: Theme.corner(Math.min(width, height) / 2)
-        color: Theme.s1
-        border { width: 1; color: Theme.s2 }
+        color: Theme.surf("island", false)
+        border { width: 1; color: Theme.rim("island") }
         Grid {
             id: box
             anchors.centerIn: parent

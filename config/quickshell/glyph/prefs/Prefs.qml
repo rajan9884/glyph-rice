@@ -12,7 +12,7 @@ import qs.settings
 // settings glyph: Super+I. Not a form, but items. Left — column of Doto words, like power menu, — chosen large with red
 // dot. Right — section live: home — bento layout 3 × 3, deck — screen with panel at edge, windows — desktop with gaps,
 // idle — minute scale by which screen dims. Numbers — dot rings (drag around circle, wheel), toggles — pills,
-// where white pops out. ↑↓ — sections, Tab — by items, ←→ — change, esc — close.
+// where white pops out. ↑↓ — sections, Tab — by items, ←→ — change, typing — search, esc — close.
 // Everything at once: Theme.state (glyph.json) and Rules.store (rules.json, shared with demonshot) + needed apply.
 // Gaps/border/blur/shadow — via Theme.apply: Rules.windows() would give windows demonshot look
 PanelWindow {
@@ -20,10 +20,10 @@ PanelWindow {
 
     property int sel: 0
     signal wallRequested // wallpaper — own screen (wall/Walls), shell.qml opens it
-    readonly property var sections: ["HOME", "DECK", "BAR", "LOOK", "STYLE", "WINDOWS", "DISPLAY", "AUDIO", "POWER", "INPUT", "IDLE", "SHELL"]
+    readonly property var sections: ["HOME", "DECK", "BAR", "LOOK", "STYLE", "WINDOWS", "DISPLAY", "AUDIO", "POWER", "INPUT", "REGION", "APPS", "NOTIFICATIONS", "IDLE", "SHELL"]
     readonly property string moves: "shift ←→ move · ↵ swap · del drop · drag"
     readonly property string rings: "drag round the rings · scroll"
-    readonly property var hints: [moves, moves, moves, "", "hover to preview · ↵ or click sets it", rings, "drag a screen to move it · " + rings, "click or ←→ a device", "↵ or click a mode", rings, "drag the marks", ""]
+    readonly property var hints: [moves, moves, moves, "", "hover to preview · ↵ or click sets it", rings, "drag a screen to move it · " + rings, "click or ←→ a device", "↵ or click a mode", rings, "", "↵ or click selects an app", "", "drag the marks", ""]
     readonly property var r: Rules.store
 
     // glyphs of home widgets, deck sections and bar tray
@@ -46,7 +46,10 @@ PanelWindow {
         shown = true;
         stage.forceActiveFocus();
     }
-    function close() { shown = false; }
+    function close() {
+        search.visible = false;
+        shown = false;
+    }
     function toggle() { shown ? close() : open(); }
     function go(i) {
         sel = (i + sections.length) % sections.length;
@@ -141,7 +144,8 @@ PanelWindow {
         stdout: StdioCollector { onStreamFinished: root.shells = text.trim().split("\n").length }
     }
 
-    visible: t > 0
+    // Polkit dialog is a regular window that needs screen and keyboard focus.
+    visible: t > 0 && !region.authorizing
     anchors { left: true; right: true; top: true; bottom: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
@@ -163,10 +167,13 @@ PanelWindow {
         opacity: root.t
         focus: true
         Keys.onPressed: e => {
-            if (e.key === Qt.Key_Up || e.key === Qt.Key_K) root.go(root.sel - 1);
-            else if (e.key === Qt.Key_Down || e.key === Qt.Key_J) root.go(root.sel + 1);
+            if (e.key === Qt.Key_Up) root.go(root.sel - 1);
+            else if (e.key === Qt.Key_Down) root.go(root.sel + 1);
             else if (e.key === Qt.Key_Right && stage.activeFocus) stage.nextItemInFocusChain(true)?.forceActiveFocus();
             else if (e.key === Qt.Key_Escape) root.close();
+            else if (e.key === Qt.Key_F && e.modifiers === Qt.ControlModifier) search.open("");
+            else if (!(e.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))
+                     && /[^\s\x00-\x1f\x7f-\x9f]/.test(e.text)) search.open(e.text);
             else return;
             e.accepted = true;
         }
@@ -175,7 +182,7 @@ PanelWindow {
         Column {
             x: 150 - 30 * (1 - root.t)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 22
+            spacing: 15
             Repeater {
                 model: root.sections
                 Row {
@@ -194,7 +201,7 @@ PanelWindow {
                     }
                     Num {
                         text: word.modelData
-                        font.pixelSize: word.on ? 112 : 46
+                        font.pixelSize: word.on ? (word.modelData === "NOTIFICATIONS" ? 72 : 112) : 46
                         color: word.on ? Theme.fg : Theme.mute
                         Behavior on font.pixelSize { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
                         Behavior on color { ColorAnimation { duration: Theme.t } }
@@ -210,6 +217,11 @@ PanelWindow {
             spacing: 34
             Lb { text: "↑↓ section" }
             Lb { text: "tab · ←→ change" }
+            Lb {
+                text: "type to search"
+                TapHandler { onTapped: search.open("") }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
             Lb { visible: !!text; text: root.hints[root.sel] }
             Lb { text: "esc close"; TapHandler { onTapped: root.close() } }
         }
@@ -220,6 +232,16 @@ PanelWindow {
         Page {
             id: home
             k: 0
+            searchAliases: "widgets desktop"
+            searchItems: [
+                ["Widget layout", grid, "bento grid layout"],
+                root.multi && ["Home screen", homeScreen, "monitor screen display"],
+                root.list("widgets").includes("cat") && ["Cat GIF", () => {
+                    home.cur = root.list("widgets").indexOf("cat");
+                    gifStrip.forceActiveFocus();
+                }, "cat gif animation"],
+                ...homeTray.searchItems
+            ]
             caption: `home${root.multi ? ` · ${root.mon.toLowerCase()}${Theme.scr(root.mon, "home") ? "" : " · hidden there, display shows it"}` : ""}`
                 + ` · bento 3 × 3 · ${used} of 9 cells`
             readonly property var cells: root.pack(root.list("widgets"))
@@ -242,7 +264,7 @@ PanelWindow {
                 cur = root.move("widgets", i, hit ? hit.i : i < n ? n - 1 : n);
             }
 
-            Pick { visible: root.multi; label: "screen"; opts: root.names.map(n => n.toLowerCase()); cur: root.names.indexOf(root.mon); onPicked: i => root.pickMon = root.names[i] }
+            Pick { id: homeScreen; visible: root.multi; label: "screen"; opts: root.names.map(n => n.toLowerCase()); cur: root.names.indexOf(root.mon); onPicked: i => root.pickMon = root.names[i] }
 
             Row {
                 spacing: 60
@@ -356,6 +378,7 @@ PanelWindow {
             }
 
             Tray {
+                id: homeTray
                 ids: Object.keys(Theme.kinds)
                 icons: root.icons
                 used: root.list("widgets")
@@ -370,6 +393,13 @@ PanelWindow {
         Page {
             id: deck
             k: 1
+            searchAliases: "panel dock"
+            searchItems: [
+                ["Deck layout", strip, "sections bottom edge layout panel"],
+                ["Deck hover", deckHover, "bottom edge hover"],
+                ["Quick settings hover", quickHover, "right edge quick settings hover"],
+                ...deckTray.searchItems
+            ]
             caption: `deck · ${Theme.state.deck.length} of ${Theme.decks.length} sections · bottom edge`
             property int cur: 0
             // drag section from (-1 — nobody): dx — cursor shift in px layout, at — where it is in strip, to — where it will stand
@@ -485,13 +515,14 @@ PanelWindow {
 
                 Column {
                     spacing: 14
-                    Toggle { width: 200; text: "deck · hover"; on: Theme.state.deckHover; onFlip: Theme.state.deckHover = !Theme.state.deckHover }
-                    Toggle { width: 200; text: "quick · hover"; on: Theme.state.quickHover; onFlip: Theme.state.quickHover = !Theme.state.quickHover }
+                    Toggle { id: deckHover; width: 200; text: "deck · hover"; on: Theme.state.deckHover; onFlip: Theme.state.deckHover = !Theme.state.deckHover }
+                    Toggle { id: quickHover; width: 200; text: "quick · hover"; on: Theme.state.quickHover; onFlip: Theme.state.quickHover = !Theme.state.quickHover }
                     Lb { topPadding: 6; text: "bottom edge · right edge"; px: 10 }
                 }
             }
 
             Tray {
+                id: deckTray
                 ids: Theme.decks
                 icons: root.icons
                 used: Theme.state.deck
@@ -504,6 +535,13 @@ PanelWindow {
         Page {
             id: bar
             k: 2
+            searchAliases: "panel status bar"
+            searchItems: [
+                ["Bar layout", col, "tray items layout"],
+                ["Bar position", edges, "top left edge position"],
+                ["Window title", windowTitle, "window title"],
+                ...barTray.searchItems
+            ]
             caption: `bar · ${Theme.state.bar.length} of ${Theme.bars.length} in the tray · ${onTop ? "top" : "left"} edge`
             readonly property bool onTop: Theme.state.barAt === "top"
             readonly property real step: onTop ? 104 : 68 // slot along bar
@@ -652,12 +690,13 @@ PanelWindow {
                         }
                     }
                     Item { width: 1; height: 12 }
-                    Toggle { width: 200; text: "window title"; on: Theme.state.barTitle; onFlip: Theme.state.barTitle = !Theme.state.barTitle }
+                    Toggle { id: windowTitle; width: 200; text: "window title"; on: Theme.state.barTitle; onFlip: Theme.state.barTitle = !Theme.state.barTitle }
                     Lb { topPadding: 6; text: bar.onTop ? "left of the clock" : "above the clock"; px: 10 }
                 }
             }
 
             Tray {
+                id: barTray
                 ids: Theme.bars
                 icons: root.icons
                 used: Theme.state.bar
@@ -665,52 +704,164 @@ PanelWindow {
             }
         }
 
-        // ---- LOOK: home miniature follows toggles; name — into pill ----
+        // ---- LOOK: home miniature follows toggles; name — into pill; below — Lucent (per-element transparency) ----
         Page {
             id: look
             k: 3
-            caption: "look · the home screen, live"
+            searchAliases: "appearance theme lucent glass transparency"
+            searchItems: [
+                ["Light theme", light, "dark theme"],
+                ["Dot grid", gridToggle, "dots grid"],
+                ["Orb", orb, "circle"],
+                ["24 hours", clockFormat, "clock time format 12 am pm"],
+                ["Blink", blink, "clock colon"],
+                ["Edges", glyphEdges, "volume progress bars"],
+                ["Wallpaper", wallpaper, "background"],
+                ["Name", name, "greeting"],
+                ["Lucent transparency", lucentBar, "glass frosted nothing os 5 transparency"],
+                ["Transparent bar", lucentBar, "lucent glass panel"],
+                ["Transparent deck", lucentDeck, "lucent glass dock"],
+                ["Transparent widgets", lucentWidgets, "lucent glass home bento"],
+                ["Transparent terminal", lucentTerm, "lucent glass kitty"],
+                ["Transparent quick settings", lucentQuick, "lucent glass quick settings"],
+                ["Transparent panels", lucentPanels, "lucent glass launcher calendar clipboard notes"],
+                ["Transparent island", lucentIsland, "lucent glass notifications osd buds"],
+                ["Glass strength", glassDial, "lucent transparency opacity"]
+            ]
+            readonly property int glassCount: Theme.glassParts.filter(k => Theme.isGlass(k)).length
+            // live transparency level for miniature (while dragging the ring — without writing glyph.json on every step)
+            readonly property real previewAlpha: Theme.glassFillAlpha(glassDial.v)
+            caption: `look · the home screen, live${glassCount ? ` · lucent ${glassCount}/${Theme.glassParts.length} · ${Math.round(glassDial.v)} %` : ""}`
             property bool dim: false // colon went out
             Timer { running: look.visible && root.visible && Theme.state.blink; interval: 500; repeat: true; onTriggered: look.dim = !look.dim }
 
             Row {
                 spacing: 40
 
-                Mini {
-                    Orb { visible: Theme.state.orb; x: 400; y: 110; scale: 330 / 1100; transformOrigin: Item.TopLeft }
-                    Row {
-                        x: 60
-                        y: 52
-                        Num { id: hrs; text: Theme.hh(clock.date); font.pixelSize: 120 }
-                        Num { text: ":"; font.pixelSize: 120; opacity: Theme.state.blink && look.dim ? 0.2 : 1 }
-                        Num { text: Qt.formatTime(clock.date, "mm"); font.pixelSize: 120 }
-                        Lb { visible: !Theme.state.clock24; anchors.baseline: hrs.baseline; leftPadding: 12; text: clock.date.getHours() < 12 ? "am" : "pm" }
+                Column {
+                    spacing: 16
+
+                    Mini {
+                        barColor: Theme.isGlass("bar") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
+                        Orb { visible: Theme.state.orb; x: 400; y: 110; scale: 330 / 1100; transformOrigin: Item.TopLeft }
+                        Row {
+                            x: 60
+                            y: 52
+                            Num { id: hrs; text: Theme.hh(clock.date); font.pixelSize: 120 }
+                            Num { text: ":"; font.pixelSize: 120; opacity: Theme.state.blink && look.dim ? 0.2 : 1 }
+                            Num { text: Qt.formatTime(clock.date, "mm"); font.pixelSize: 120 }
+                            Lb { visible: !Theme.state.clock24; anchors.baseline: hrs.baseline; leftPadding: 12; text: clock.date.getHours() < 12 ? "am" : "pm" }
+                        }
+                        Lb { x: 64; y: 172; text: Qt.locale("en_US").toString(clock.date, "dddd · d MMMM"); px: 11 }
+                        Text {
+                            x: 62
+                            y: 232
+                            textFormat: Text.StyledText
+                            text: `${root.hello},<br><font color="${Theme.grey}">${root.who}.</font>`
+                            font { family: Theme.ui; pixelSize: 30; weight: Font.Light }
+                            lineHeight: 1.1
+                            color: Theme.fg
+                        }
+                        // mini home widgets on the right — show widgets transparency over orb and grid
+                        Rectangle {
+                            x: 492
+                            y: 124
+                            width: 108
+                            height: 108
+                            radius: 54
+                            color: Theme.isGlass("widgets") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
+                            border { width: 1; color: Theme.rim("widgets") }
+                            Behavior on color { ColorAnimation { duration: Theme.t } }
+                            Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                            Ring { anchors { fill: parent; margins: 8 } n: 28; dot: 3; f: 0.68 }
+                            Num { anchors.centerIn: parent; text: "22°"; font.pixelSize: 28 }
+                        }
+                        Rectangle {
+                            x: 612
+                            y: 124
+                            width: 108
+                            height: 108
+                            radius: Theme.corner(22)
+                            color: Theme.isGlass("widgets") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
+                            border { width: 1; color: Theme.rim("widgets") }
+                            Behavior on color { ColorAnimation { duration: Theme.t } }
+                            Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                            Column {
+                                x: 14
+                                y: 14
+                                spacing: 4
+                                Lb { text: Qt.locale("en_US").standaloneMonthName(clock.date.getMonth(), Locale.ShortFormat); px: 9 }
+                                Num { text: clock.date.getDate(); font.pixelSize: 48 }
+                            }
+                        }
+                        Rectangle {
+                            x: 492
+                            y: 244
+                            width: 228
+                            height: 108
+                            radius: Theme.corner(22)
+                            color: Theme.isGlass("widgets") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
+                            border { width: 1; color: Theme.rim("widgets") }
+                            Behavior on color { ColorAnimation { duration: Theme.t } }
+                            Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                            Column {
+                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 18 }
+                                spacing: 12
+                                Lb { text: "widgets · lucent"; px: 9 }
+                                Seg { width: parent.width; height: 4; n: 18; f: 0.55 }
+                            }
+                        }
+                        // Glyph bars: right volume, bottom progress
+                        Seg { visible: Theme.state.edges; x: parent.width - 12; y: 140; width: 4; height: 200; n: 12; f: 0.6; vertical: true }
+                        Seg { visible: Theme.state.edges; x: 230; y: parent.height - 10; width: 300; height: 4; n: 24; f: 0.4 }
                     }
-                    Lb { x: 64; y: 172; text: Qt.locale("en_US").toString(clock.date, "dddd · d MMMM"); px: 11 }
-                    Text {
-                        x: 62
-                        y: 232
-                        textFormat: Text.StyledText
-                        text: `${root.hello},<br><font color="${Theme.grey}">${root.who}.</font>`
-                        font { family: Theme.ui; pixelSize: 30; weight: Font.Light }
-                        lineHeight: 1.1
-                        color: Theme.fg
+
+                    // name in greeting; empty — $USER
+                    Rectangle {
+                        width: 760
+                        height: 72
+                        radius: Theme.corner(36)
+                        color: Theme.s2
+                        border { width: name.activeFocus ? 1 : 0; color: Theme.fg }
+                        Lb { id: nameL; x: 30; anchors.verticalCenter: parent.verticalCenter; text: "name"; color: name.activeFocus ? Theme.fg : Theme.grey }
+                        TextInput {
+                            id: name
+                            anchors { left: nameL.right; leftMargin: 24; right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter }
+                            text: Theme.state.name
+                            maximumLength: 24
+                            activeFocusOnTab: true
+                            font { family: Theme.ui; pixelSize: 24 }
+                            color: Theme.fg
+                            selectionColor: Theme.s3
+                            clip: true
+                            onTextEdited: Theme.state.name = text
+                            cursorDelegate: Rectangle {
+                                width: 2
+                                color: name.activeFocus ? Theme.accent : "transparent"
+                                Timer { running: name.activeFocus; interval: 500; repeat: true; onTriggered: parent.opacity = 1 - parent.opacity }
+                            }
+                            Text { visible: !name.text; text: Quickshell.env("USER"); font: name.font; color: Theme.mute }
+                            Keys.onPressed: e => {
+                                if (e.key === Qt.Key_Up || e.key === Qt.Key_Down) root.go(root.sel + (e.key === Qt.Key_Up ? -1 : 1));
+                                else if (e.key === Qt.Key_Escape || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) stage.forceActiveFocus();
+                                else return;
+                                e.accepted = true;
+                            }
+                        }
                     }
-                    // Glyph bars: right volume, bottom progress
-                    Seg { visible: Theme.state.edges; x: parent.width - 12; y: 140; width: 4; height: 200; n: 12; f: 0.6; vertical: true }
-                    Seg { visible: Theme.state.edges; x: 230; y: parent.height - 10; width: 300; height: 4; n: 24; f: 0.4 }
                 }
 
                 Column {
                     spacing: 14
-                    Toggle { width: 200; text: "light"; on: Theme.light; onFlip: Theme.setLight(!Theme.light) }
-                    Toggle { width: 200; text: "dot grid"; on: Theme.state.grid; onFlip: Theme.state.grid = !Theme.state.grid }
-                    Toggle { width: 200; text: "orb"; on: Theme.state.orb; onFlip: Theme.state.orb = !Theme.state.orb }
-                    Toggle { width: 200; text: "24 hours"; on: Theme.state.clock24; onFlip: Theme.state.clock24 = !Theme.state.clock24 }
-                    Toggle { width: 200; text: "blink"; on: Theme.state.blink; onFlip: Theme.state.blink = !Theme.state.blink }
-                    Toggle { width: 200; text: "edges"; on: Theme.state.edges; onFlip: Theme.state.edges = !Theme.state.edges }
+                    Toggle { id: light; width: 200; text: "light"; on: Theme.light; onFlip: Theme.setLight(!Theme.light) }
+                    Toggle { id: gridToggle; width: 200; text: "dot grid"; on: Theme.state.grid; onFlip: Theme.state.grid = !Theme.state.grid }
+                    Toggle { id: orb; width: 200; text: "orb"; on: Theme.state.orb; onFlip: Theme.state.orb = !Theme.state.orb }
+                    Toggle { id: clockFormat; width: 200; text: "24 hours"; on: Theme.state.clock24; onFlip: Theme.state.clock24 = !Theme.state.clock24 }
+                    Toggle { id: blink; width: 200; text: "blink"; on: Theme.state.blink; onFlip: Theme.state.blink = !Theme.state.blink }
+                    Toggle { id: glyphEdges; width: 200; text: "edges"; on: Theme.state.edges; onFlip: Theme.state.edges = !Theme.state.edges }
                     Act {
                         icon: "\u{F02E9}"
+                        id: wallpaper
                         text: "wallpaper"
                         onHit: {
                             root.close();
@@ -720,36 +871,63 @@ PanelWindow {
                 }
             }
 
-            // name in greeting; empty — $USER
-            Rectangle {
-                width: 760
-                height: 72
-                radius: Theme.corner(36)
-                color: Theme.s2
-                border { width: name.activeFocus ? 1 : 0; color: Theme.fg }
-                Lb { id: nameL; x: 30; anchors.verticalCenter: parent.verticalCenter; text: "name"; color: name.activeFocus ? Theme.fg : Theme.grey }
-                TextInput {
-                    id: name
-                    anchors { left: nameL.right; leftMargin: 24; right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter }
-                    text: Theme.state.name
-                    maximumLength: 24
-                    activeFocusOnTab: true
-                    font { family: Theme.ui; pixelSize: 24 }
-                    color: Theme.fg
-                    selectionColor: Theme.s3
-                    clip: true
-                    onTextEdited: Theme.state.name = text
-                    cursorDelegate: Rectangle {
-                        width: 2
-                        color: name.activeFocus ? Theme.accent : "transparent"
-                        Timer { running: name.activeFocus; interval: 500; repeat: true; onTriggered: parent.opacity = 1 - parent.opacity }
+            // Lucent (Nothing OS 5): per-element frosted glass transparency + glass strength
+            Row {
+                spacing: 40
+
+                Column {
+                    width: 760
+                    spacing: 14
+
+                    Item {
+                        width: parent.width
+                        height: 18
+                        Lb { text: "lucent · transparency" + (Rules.blurOn ? "" : " · blur off") }
+                        Row {
+                            anchors.right: parent.right
+                            spacing: 18
+                            Lb {
+                                text: "all"
+                                color: look.glassCount < Theme.glassParts.length ? Theme.fg : Theme.mute
+                                TapHandler { onTapped: Theme.setAllGlass(true) }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            }
+                            Lb {
+                                text: "none"
+                                color: look.glassCount > 0 ? Theme.fg : Theme.mute
+                                TapHandler { onTapped: Theme.setAllGlass(false) }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            }
+                        }
                     }
-                    Text { visible: !name.text; text: Quickshell.env("USER"); font: name.font; color: Theme.mute }
-                    Keys.onPressed: e => {
-                        if (e.key === Qt.Key_Up || e.key === Qt.Key_Down) root.go(root.sel + (e.key === Qt.Key_Up ? -1 : 1));
-                        else if (e.key === Qt.Key_Escape || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) stage.forceActiveFocus();
-                        else return;
-                        e.accepted = true;
+
+                    Grid {
+                        columns: 4
+                        columnSpacing: 12
+                        rowSpacing: 14
+                        Toggle { id: lucentBar; width: 181; text: "bar"; on: Theme.isGlass("bar"); onFlip: Theme.setGlass("bar", !on) }
+                        Toggle { id: lucentDeck; width: 181; text: "deck"; on: Theme.isGlass("deck"); onFlip: Theme.setGlass("deck", !on) }
+                        Toggle { id: lucentWidgets; width: 181; text: "widgets"; on: Theme.isGlass("widgets"); onFlip: Theme.setGlass("widgets", !on) }
+                        Toggle { id: lucentTerm; width: 181; text: "terminal"; on: Theme.isGlass("term"); onFlip: Theme.setGlass("term", !on) }
+                        Toggle { id: lucentQuick; width: 181; text: "quick"; on: Theme.isGlass("quick"); onFlip: Theme.setGlass("quick", !on) }
+                        Toggle { id: lucentPanels; width: 181; text: "panels"; on: Theme.isGlass("panels"); onFlip: Theme.setGlass("panels", !on) }
+                        Toggle { id: lucentIsland; width: 181; text: "island"; on: Theme.isGlass("island"); onFlip: Theme.setGlass("island", !on) }
+                    }
+                }
+
+                Item {
+                    width: 200
+                    height: 174
+                    Dial {
+                        id: glassDial
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        size: 136
+                        from: 15
+                        to: 85
+                        step: 5
+                        label: "glass · %"
+                        value: Theme.state.glassAlpha
+                        onMoved: v => Theme.state.glassAlpha = v
                     }
                 }
             }
@@ -763,6 +941,26 @@ PanelWindow {
         Page {
             id: tint
             k: 4
+            searchAliases: "colors style"
+            searchItems: {
+                const items = [
+                    ["Color source", colorSource, "nothing wallpaper palette material you color"],
+                    ["Theme", themeMode, "light dark theme"],
+                    Theme.state.paint === "wall" && Theme.tones.length > 0
+                        && ["Color variant", () => variants.itemAt(0)?.forceActiveFocus(), "material you variant"]
+                ];
+                const isPalette = Theme.state.paint === "scheme";
+                Theme.styles.slice(1, -1).forEach((block, index) => {
+                    block.items.forEach((item, i) => {
+                        items.push([item.name, () => {
+                            const swatches = isPalette ? paletteGroups.itemAt(index)?.swatches
+                                : block.head === "tones" ? tones : variants;
+                            swatches?.itemAt(i)?.forceActiveFocus();
+                        }, isPalette ? "palette" : block.head]);
+                    });
+                });
+                return items;
+            }
             property Item hot: null // sample under cursor or in focus
             readonly property var p: hot?.item.pal ?? Theme.pal
             readonly property string src: Theme.state.paint === "scheme" ? (Theme.pal.group === "more" ? "" : Theme.pal.group + " ") + Theme.pal.name
@@ -779,12 +977,13 @@ PanelWindow {
             Row {
                 spacing: 24
                 Pick {
+                    id: colorSource
                     label: "from"
                     opts: ["nothing", "wall", "palette"]
                     cur: ["", "wall", "scheme"].indexOf(Theme.state.paint)
                     onPicked: i => Theme.state.paint = ["", "wall", "scheme"][i]
                 }
-                Pick { label: "theme"; opts: ["dark", "light"]; cur: Theme.light ? 1 : 0; onPicked: i => Theme.setLight(i === 1) }
+                Pick { id: themeMode; label: "theme"; opts: ["dark", "light"]; cur: Theme.light ? 1 : 0; onPicked: i => Theme.setLight(i === 1) }
             }
 
             // Source-specific options. Same min height for all so the centered page doesn't jump on source change (300px fits two palette rows; taller content expands naturally)
@@ -828,6 +1027,7 @@ PanelWindow {
                             Lb { text: Theme.tones.length ? "tones · from the wallpaper" : "no colour in it · click it for another" }
                             Row {
                                 Repeater {
+                                    id: tones
                                     model: tint.block("tones").length
                                     Swatch { id: tw; item: tint.block("tones")[index] ?? ({ name: "" }); onPeekChanged: tint.peek(tw) }
                                 }
@@ -840,6 +1040,7 @@ PanelWindow {
                         Lb { text: "variant · how much colour, like material you" }
                         Row {
                             Repeater {
+                                id: variants
                                 model: tint.block("variant").length
                                 Swatch { id: vw; item: tint.block("variant")[index] ?? ({ name: "" }); onPeekChanged: tint.peek(vw) }
                             }
@@ -851,15 +1052,18 @@ PanelWindow {
                         width: 1040
                         spacing: 40
                         Repeater {
+                            id: paletteGroups
                             model: Theme.state.paint === "scheme" ? Theme.styles.length - 2 : 0
                             Column {
                                 id: sb
+                                property alias swatches: paletteSwatches
                                 required property int index
                                 readonly property var block: Theme.styles[index + 1] ?? ({ head: "", items: [] })
                                 spacing: 6
                                 Lb { text: sb.block.head }
                                 Row {
                                     Repeater {
+                                        id: paletteSwatches
                                         model: sb.block.items.length
                                         Swatch { id: pw; item: sb.block.items[index] ?? ({ name: "" }); onPeekChanged: tint.peek(pw) }
                                     }
@@ -874,6 +1078,17 @@ PanelWindow {
         // ---- WINDOWS: desktop with two windows by live ring values. Window animation — only if motion ----
         Page {
             k: 5
+            searchAliases: "windows hyprland"
+            searchItems: [
+                ["Blur", blur, "blur"],
+                ["Shadow", shadow, "shadows"],
+                ["Motion", motion, "animation"],
+                ["Gaps in", gIn, "inner spacing gaps"],
+                ["Gaps out", gOut, "outer spacing gaps"],
+                ["Border", bord, "border width"],
+                ["Rounding", rnd, "window corners rounding"],
+                ["Panel corners", pan, "panels radius corners"]
+            ]
             caption: `windows · hyprland · gaps ${gIn.v} / ${gOut.v} · border ${bord.v} · rounding ${rnd.v} · panels ${pan.v} %`
 
             Row {
@@ -925,9 +1140,9 @@ PanelWindow {
                 // Note: blur and shadows aren't visible in this flat black preview — toggles only
                 Column {
                     spacing: 14
-                    Toggle { width: 200; text: "blur"; on: root.r.blur; onFlip: { root.r.blur = !root.r.blur; Theme.apply(); } }
-                    Toggle { width: 200; text: "shadow"; on: root.r.shadow; onFlip: { root.r.shadow = !root.r.shadow; Theme.apply(); } }
-                    Toggle { width: 200; text: "motion"; on: root.r.motion; onFlip: { root.r.motion = !root.r.motion; Rules.motion(); } }
+                    Toggle { id: blur; width: 200; text: "blur"; on: root.r.blur; onFlip: { root.r.blur = !root.r.blur; Theme.apply(); } }
+                    Toggle { id: shadow; width: 200; text: "shadow"; on: root.r.shadow; onFlip: { root.r.shadow = !root.r.shadow; Theme.apply(); } }
+                    Toggle { id: motion; width: 200; text: "motion"; on: root.r.motion; onFlip: { root.r.motion = !root.r.motion; Rules.motion(); } }
                 }
             }
 
@@ -946,8 +1161,26 @@ PanelWindow {
         Page {
             id: disp
             k: 6
+            searchAliases: "screen display monitor"
+            searchItems: [
+                ["Monitor arrangement", map, "screen resolution logical pixels layout " + root.names.join(" ")],
+                ["Scale", displayScale, "scaling"],
+                ["Refresh rate", refresh, "hz refresh rate"],
+                ["Bar on this screen", screenBar, "bar screen"],
+                ["Home on this screen", screenHome, "widgets screen"],
+                Object.keys(Rules.store.outs).length > 0 && ["Hypr config", resetOuts, "reset display"],
+                ["Night light", nightLight, "blue light night"],
+                ["Warmth", warmth, "color temperature kelvin"],
+                disp.backlightAvailable && ["Brightness", () => disp.focusBacklight(brightness), "backlight brightness"],
+                disp.backlightAvailable && ["Brightness step", () => disp.focusBacklight(brightnessStep), "brightness step"]
+            ]
             readonly property var m: Rules.mons.find(x => x.name === root.mon) ?? Rules.mon
             readonly property var w: Rules.want(m)
+            readonly property bool backlightAvailable: Sys.hasBri && root.names.includes(Rules.mon.name)
+            function focusBacklight(item) {
+                root.pickMon = Rules.mon.name;
+                item.forceActiveFocus();
+            }
             caption: `display · ${m.name.toLowerCase()} · ${m.w} × ${m.h} · ${m.hz} hz`
 
             Row {
@@ -1048,33 +1281,33 @@ PanelWindow {
                 }
                 // backlight — built-in; external by DDC — no (services/Backlight)
                 Column {
-                    visible: Sys.hasBri && disp.m.name === Rules.mon.name
+                    visible: disp.backlightAvailable && disp.m.name === Rules.mon.name
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 22
-                    Dial { anchors.horizontalCenter: parent.horizontalCenter; size: 300; n: 60; live: true; label: "brightness"; value: Math.round(Sys.bri * 100); onMoved: v => Sys.setBri(v / 100) }
+                    Dial { id: brightness; anchors.horizontalCenter: parent.horizontalCenter; size: 300; n: 60; live: true; label: "brightness"; value: Math.round(Sys.bri * 100); onMoved: v => Sys.setBri(v / 100) }
                     // brightness key step: divisions on scale (Backlight.steps)
-                    Pick { anchors.horizontalCenter: parent.horizontalCenter; label: "step"; opts: ["2.5%", "5%", "10%"]; cur: [40, 20, 10].indexOf(Theme.state.briSteps); onPicked: i => Theme.state.briSteps = [40, 20, 10][i] }
+                    Pick { id: brightnessStep; anchors.horizontalCenter: parent.horizontalCenter; label: "step"; opts: ["2.5%", "5%", "10%"]; cur: [40, 20, 10].indexOf(Theme.state.briSteps); onPicked: i => Theme.state.briSteps = [40, 20, 10][i] }
                 }
             }
             Row {
                 spacing: 24
-                Pick { label: "scale"; opts: Rules.scales; cur: disp.w.scale ? Rules.scales.indexOf(String(disp.w.scale)) : 0; onPicked: i => Rules.set(disp.m.name, "scale", i ? +Rules.scales[i] : 0) }
-                // frequency can be five or eight (TV, 165 Hz) — already segments, so line wouldn't go past canvas edge
-                Pick { label: "hz"; seg: Math.min(104, 416 / opts.length); opts: disp.m.rates.map(String); cur: disp.m.rates.indexOf(disp.w.refresh); onPicked: i => Rules.set(disp.m.name, "refresh", disp.m.rates[i]) }
+                Pick { id: displayScale; label: "scale"; opts: Rules.scales; cur: disp.w.scale ? Rules.scales.indexOf(String(disp.w.scale)) : 0; onPicked: i => Rules.set(disp.m.name, "scale", i ? +Rules.scales[i] : 0) }
+                // refresh rates can be five or eight (TV, 165 Hz) — narrower segments so line wouldn't go past canvas edge
+                Pick { id: refresh; label: "hz"; seg: Math.min(104, 416 / opts.length); opts: disp.m.rates.map(String); cur: disp.m.rates.indexOf(disp.w.refresh); onPicked: i => Rules.set(disp.m.name, "refresh", disp.m.rates[i]) }
             }
                 // and on one screen: bar removed from laptop in dock, undocked — can return it only here
             Row {
                 spacing: 20
-                Toggle { text: "bar"; on: Theme.scr(root.mon, "bar"); onFlip: Theme.setScr(root.mon, "bar", !on) }
-                Toggle { text: "home"; on: Theme.scr(root.mon, "home"); onFlip: Theme.setScr(root.mon, "home", !on) }
+                Toggle { id: screenBar; text: "bar"; on: Theme.scr(root.mon, "bar"); onFlip: Theme.setScr(root.mon, "bar", !on) }
+                Toggle { id: screenHome; text: "home"; on: Theme.scr(root.mon, "home"); onFlip: Theme.setScr(root.mon, "home", !on) }
                 Lb { anchors.verticalCenter: parent.verticalCenter; leftPadding: 10; text: "on this screen · its widgets — in home" }
                 // own places, scale and hz of external — forget, again as in hypr config (Rules.forget)
-                Act { visible: Object.keys(Rules.store.outs).length > 0; icon: "\u{F0450}"; text: "hypr config"; onHit: Rules.forget() }
+                Act { id: resetOuts; visible: Object.keys(Rules.store.outs).length > 0; icon: "\u{F0450}"; text: "hypr config"; onHit: Rules.forget() }
             }
             Row {
                 spacing: 40
-                Toggle { anchors.verticalCenter: parent.verticalCenter; text: "night light"; on: Sys.night; onFlip: Sys.toggleNight() }
-                Dial { label: "warmth · k · all screens"; from: 2500; to: 6500; step: 100; value: root.r.warmth; onMoved: v => { root.r.warmth = v; if (root.r.night) Rules.night(); } }
+                Toggle { id: nightLight; anchors.verticalCenter: parent.verticalCenter; text: "night light"; on: Sys.night; onFlip: Sys.toggleNight() }
+                Dial { id: warmth; label: "warmth · k · all screens"; from: 2500; to: 6500; step: 100; value: root.r.warmth; onMoved: v => { root.r.warmth = v; if (root.r.night) Rules.night(); } }
             }
         }
 
@@ -1082,6 +1315,8 @@ PanelWindow {
         Page {
             id: audioPage
             k: 7
+            searchAliases: "sound audio"
+            searchItems: aud.searchItems
             caption: aud.caption
             Audio { id: aud; live: audioPage.visible && root.shown }
         }
@@ -1090,11 +1325,19 @@ PanelWindow {
         // ultra — power saver plus 60 Hz, no animations, blur and shadows over settings ----
         Page {
             k: 8
+            searchAliases: "power battery"
+            searchItems: [
+                ...Rules.modes.slice(0, Rules.modeCount).map((mode, index) => [
+                    mode.name, () => powerModes.itemAt(index)?.forceActiveFocus(),
+                    `power profile ${mode.what} ${["ultra saver", "power saver", "balanced", "performance"][index]}`
+                ])
+            ]
             caption: `power · ${Rules.modes[Rules.mode].what} · ${Rules.hz} hz`
 
             Row {
                 spacing: 32
                 Repeater {
+                    id: powerModes
                     model: Rules.modes.slice(0, Rules.modeCount)
                     Rectangle {
                         id: pc
@@ -1133,6 +1376,18 @@ PanelWindow {
         Page {
             id: inp
             k: 9
+            searchAliases: "input keyboard mouse touchpad"
+            searchItems: [
+                ["Repeat delay", delay, "keyboard key repeat delay"],
+                ["Repeat rate", rate, "keyboard key repeat rate"],
+                ["Scroll speed", scrollSpeed, "touchpad mouse scroll speed"],
+                ["Pointer speed", pointerSpeed, "sensitivity mouse cursor"],
+                ["Natural scroll", naturalScroll, "touchpad reverse scroll"],
+                ["Tap to click", tapToClick, "touchpad tap"],
+                ["Off while typing", typingOff, "disable touchpad while typing"],
+                ["Flat acceleration", flatAccel, "mouse pointer acceleration"],
+                ["Layout switch", layoutSwitch, "keyboard layout language"]
+            ]
             caption: "input · keyboard · touchpad"
             property int n: 0 // how many "typed"; 0 — key released
             Timer {
@@ -1175,23 +1430,59 @@ PanelWindow {
                 spacing: 40
                 Dial { id: delay; label: "delay · ms"; from: 150; to: 600; step: 10; value: root.r.repeatDelay; onMoved: v => { root.r.repeatDelay = v; Rules.input(); } }
                 Dial { id: rate; label: "rate · /s"; from: 10; to: 60; value: root.r.repeatRate; onMoved: v => { root.r.repeatRate = v; Rules.input(); } }
-                Dial { label: "scroll · %"; from: 10; to: 100; step: 5; value: root.r.scroll; onMoved: v => { root.r.scroll = v; Rules.input(); } }
-                Dial { label: "pointer"; from: -100; to: 100; step: 5; value: root.r.sens; onMoved: v => { root.r.sens = v; Rules.input(); } }
+                Dial { id: scrollSpeed; label: "scroll · %"; from: 10; to: 100; step: 5; value: root.r.scroll; onMoved: v => { root.r.scroll = v; Rules.input(); } }
+                Dial { id: pointerSpeed; label: "pointer"; from: -100; to: 100; step: 5; value: root.r.sens; onMoved: v => { root.r.sens = v; Rules.input(); } }
             }
             Row {
                 spacing: 20
-                Toggle { text: "natural scroll"; on: root.r.natural; onFlip: { root.r.natural = !root.r.natural; Rules.input(); } }
-                Toggle { text: "tap to click"; on: root.r.tap; onFlip: { root.r.tap = !root.r.tap; Rules.input(); } }
-                Toggle { text: "off while typing"; on: root.r.typingOff; onFlip: { root.r.typingOff = !root.r.typingOff; Rules.input(); } }
-                Toggle { text: "flat accel"; on: root.r.flat; onFlip: { root.r.flat = !root.r.flat; Rules.input(); } }
+                Toggle { id: naturalScroll; text: "natural scroll"; on: root.r.natural; onFlip: { root.r.natural = !root.r.natural; Rules.input(); } }
+                Toggle { id: tapToClick; text: "tap to click"; on: root.r.tap; onFlip: { root.r.tap = !root.r.tap; Rules.input(); } }
+                Toggle { id: typingOff; text: "off while typing"; on: root.r.typingOff; onFlip: { root.r.typingOff = !root.r.typingOff; Rules.input(); } }
+                Toggle { id: flatAccel; text: "flat accel"; on: root.r.flat; onFlip: { root.r.flat = !root.r.flat; Rules.input(); } }
             }
-            Pick { label: "layout switch"; opts: Rules.switches.map(s => s[0]); cur: root.r.kbSwitch; onPicked: i => { root.r.kbSwitch = i; Rules.input(); } }
+            Pick { id: layoutSwitch; label: "layout switch"; opts: Rules.switches.map(s => s[0]); cur: root.r.kbSwitch; onPicked: i => { root.r.kbSwitch = i; Rules.input(); } }
+        }
+
+        Page {
+            k: 10
+            searchAliases: "region language locale time timezone weather keyboard"
+            searchItems: region.searchItems
+            caption: "region · time · weather · keyboard"
+            RegionPrefs {
+                id: region
+                active: root.shown && parent.visible
+                onSystemChangeFinished: if (root.shown) stage.forceActiveFocus()
+            }
+        }
+
+        Page {
+            k: 11
+            searchAliases: "apps applications"
+            searchItems: appsPrefs.searchItems
+            caption: "default apps"
+            AppPrefs { id: appsPrefs; active: root.shown && parent.visible }
+        }
+
+        Page {
+            k: 12
+            searchAliases: "notifications alerts"
+            searchItems: noticePrefs.searchItems
+            caption: "notifications"
+            NoticePrefs { id: noticePrefs; active: root.shown && parent.visible }
         }
 
         // ---- IDLE: minute scale without input. Dots dim on each event: awake → locked → screen off → asleep.
         // Labels drag along, right of 60 — never ----
         Page {
-            k: 10
+            k: 13
+            searchAliases: "idle timeout sleep"
+            searchItems: [
+                ["Lock", lk, "timeout idle lock"],
+                ["Screen off", dpms, "dpms display off screen"],
+                ["Sleep", zz, "timeout suspend sleep"],
+                Rules.canHibernate && ["Sleep into", sleepMode, "suspend hibernate sleep mode"],
+                ["Caffeine", caffeine, "stay awake inhibit keep screen on caffeine"]
+            ]
             caption: "idle · minutes without input · hypridle"
 
             Item {
@@ -1239,14 +1530,19 @@ PanelWindow {
             }
             Row {
                 spacing: 24
-                Pick { label: "sleep into"; visible: Rules.canHibernate; opts: ["suspend", "hibernate"]; cur: root.r.hibernate ? 1 : 0; onPicked: i => { root.r.hibernate = i === 1; Rules.idle(); } }
-                Toggle { text: "caffeine"; on: Sys.caffeine; onFlip: Sys.caffeine = !Sys.caffeine }
+                Pick { id: sleepMode; label: "sleep into"; visible: Rules.canHibernate; opts: ["suspend", "hibernate"]; cur: root.r.hibernate ? 1 : 0; onPicked: i => { root.r.hibernate = i === 1; Rules.idle(); } }
+                Toggle { id: caffeine; text: "caffeine"; on: Sys.caffeine; onFlip: Sys.caffeine = !Sys.caffeine }
             }
         }
 
         // ---- SHELL: rice sign and name of live shell; switcher — Rice app ----
         Page {
-            k: 11
+            k: 14
+            searchAliases: "shell quickshell"
+            searchItems: [
+                root.shells > 1 && ["Switch shell", switchShell, "rice switch shell"],
+                ["Reload", reloadShell, "quickshell reload refresh"]
+            ]
             caption: "shell · quickshell"
 
             Row {
@@ -1270,22 +1566,37 @@ PanelWindow {
                 Act {
                     visible: root.shells > 1
                     icon: "\u{F04E1}"
+                    id: switchShell
                     text: "switch shell"
                     onHit: {
                         root.close();
                         Quickshell.execDetached(["qs", "-c", "rice"]);
                     }
                 }
-                Act { icon: "\u{F0450}"; text: "reload"; onHit: Quickshell.reload(false) }
-                Toggle { text: "do not disturb"; on: Theme.state.dnd; onFlip: Theme.state.dnd = !Theme.state.dnd }
+                Act { id: reloadShell; icon: "\u{F0450}"; text: "reload"; onHit: Quickshell.reload(false) }
             }
         }
+    }
+
+    PrefsSearch {
+        id: search
+        sections: root.sections
+        pages: Array.from(stage.children).filter(item => item.searchItems !== undefined)
+        onPicked: entry => {
+            root.go(entry.index);
+            const target = entry.target;
+            if (typeof target === "function") target();
+            else if (target?.visible && target.enabled) target.forceActiveFocus();
+        }
+        onDismissed: stage.forceActiveFocus()
     }
 
     // section right: only chosen visible (Tab walks only visible), appears bottom-up
     component Page: Column {
         required property int k
         property string caption
+        property string searchAliases
+        property var searchItems: []
         x: 800
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: visible ? 0 : 24
@@ -1299,6 +1610,8 @@ PanelWindow {
 
     // screen miniature 16:10: wallpaper (dot grid if on) and bar; k — logical px of screen to px layout
     component Mini: Rectangle {
+        id: mini
+        property color barColor: Theme.surf("bar")
         readonly property real k: width / (Rules.mon.w ? Rules.mon.w / Rules.scale : Quickshell.screens[0]?.width ?? 1920)
         width: 760
         height: 475
@@ -1320,8 +1633,10 @@ PanelWindow {
             width: onTop ? parent.width - 28 * u : 64 * u
             height: onTop ? 64 * u : parent.height - 28 * u
             radius: Theme.corner(Math.min(width, height) / 2)
-            color: Theme.s1
-            border { width: 1; color: Theme.s2 }
+            color: mini.barColor
+            border { width: 1; color: Theme.rim("bar") }
+            Behavior on color { ColorAnimation { duration: Theme.t } }
+            Behavior on border.color { ColorAnimation { duration: Theme.t } }
         }
     }
 

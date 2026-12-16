@@ -22,9 +22,10 @@ Black, white dots, one red. A sibling of [Demon's Shot](https://github.com/Nebel
 | **Launcher** | apps, style, tray, calculator | `Super` |
 | **Quick** | quick settings, game mode, media, notifications; also opens from the right edge | `Super` `A` |
 | **Deck** | dashboard from the bottom edge | `Super` `Space` |
-| **Prefs** | settings, bar and home layout, audio devices | `Super` `I` |
+| **Prefs** | settings with type-to-search, bar/home/deck layout, Lucent glass, notifications, region, default apps, audio | `Super` `I` |
 | **Shot** | screenshots, editor, recording | `Print` |
 | **Clip** | clipboard history | `Super` `V` |
+| **Note** | quick notes: markdown files in Documents/Notes, search, history, autosave, per-note reminders, trash via `gio` or `trash-put` | `Super` `Shift` `N` |
 | **Charms** | emoji, kaomoji, symbols | `Super` `.` |
 | **Walls** | wallpapers as dots | `Super` `Shift` `W` |
 | **VPN** | Cloudflare WARP toggle | `Super` `P` |
@@ -33,7 +34,7 @@ Black, white dots, one red. A sibling of [Demon's Shot](https://github.com/Nebel
 | **Power** | power menu | `Super` `Esc` |
 | **Lock** | lock screen | `Super` `L` |
 | **Login** | SDDM theme: sessions on a camera dial, a Glyph tachometer that fills as you type, a staged power-on | `←` `→` |
-| **Style** | where the colour comes from, like caelestia: Nothing (black, white, red), the wallpaper (one of its tones through a Material You variant — monochrome, neutral, tonal spot, rainbow, content, fidelity, fruit salad, expressive, vibrant) or a palette — Catppuccin, Rosé Pine, Gruvbox, Nord, Dracula, Tokyo Night, Everforest, Kanagawa. Shell, Hyprland and kitty follow at once, GTK and Qt apps when they next start | launcher → style, Prefs → Style (a live mock-up of the desktop shows the palette under the cursor before you pick it) |
+| **Style** | where the colour comes from, like caelestia: Nothing (black, white, red), the wallpaper (one of its tones through a Material You variant — monochrome, neutral, tonal spot, rainbow, content, fidelity, fruit salad, expressive, vibrant) or a palette — Catppuccin, Rosé Pine, Gruvbox, Nord, Dracula, Tokyo Night, Everforest, Kanagawa. Shell, Hyprland and kitty follow at once, GTK and Qt apps when they next start. **Lucent** (Nothing OS 5) adds per-element glass transparency in Prefs → Look | launcher → style, Prefs → Style (a live mock-up of the desktop shows the palette under the cursor before you pick it) |
 | **Rice** | shell switcher, if Demon's Shot is installed too | `rice switch <name>` |
 
 Also: Hyprland (Lua), hypridle, kitty, zsh, starship, fastfetch, btop, cava (dots in zsh; `command cava` for bars), GTK, Qt and folder colours.
@@ -64,8 +65,9 @@ git clone https://github.com/Nebelung-cloud/glyph-rice ~/.local/share/glyph
 Without `--with` it asks which extras to add: `telegram` (`Super` `D`), `spotify` with Spicetify (`Super` `M`).
 Old configs go to `~/.dots-backup-<date>/`. Wallpapers are read from `~/Pictures/Wallpapers`,
 gifs for the home cat tile from `~/Pictures/Gifs` (pick one in prefs → home, or click the tile; none there — the cat).
-Weather (home, deck, lock) comes from open-meteo; the place is looked up by your IP at ipinfo.io unless
-`DEMONSHOT_LATLON` is set, e.g. `hl.env("DEMONSHOT_LATLON", "52.52,13.40")` in `user.lua`.
+Weather (home, deck, lock) comes from Open-Meteo. Choose a city in **Prefs → Region → Weather location**.
+Automatic location uses `DEMONSHOT_LATLON` when set, e.g. `hl.env("DEMONSHOT_LATLON", "52.52,13.40")` in `user.lua`,
+or looks up your IP at ipinfo.io.
 
 | `config/` | goes to |
 |---|---|
@@ -78,12 +80,16 @@ Weather (home, deck, lock) comes from open-meteo; the place is looked up by your
 | `fonts/` | `~/.local/share/fonts/glyph` |
 | `sddm/glyph/` | copied to `/usr/share/sddm/themes/glyph` (the `sddm` user can't read your home), set in `/etc/sddm.conf.d/zz-glyph.conf`; to undo, delete both |
 
-Monitor, backlight, GPU and sensors are detected. Keyboard layouts are in `hypr/hyprland/input.lua`,
-default apps in `hypr/variables.lua`. For an optional Buds image, add `<device-name>.png` to `quickshell/glyph/buds/`:
+Monitor, backlight, GPU and sensors are detected. Keyboard layouts are in `hypr/hyprland/input.lua`.
+For an optional Buds image, add `<device-name>.png` to `quickshell/glyph/buds/`:
 lowercase, with punctuation and spaces replaced by a single hyphen (e.g. `Nothing Ear (3)` → `nothing-ear-3.png`).
 Glyph tries your Bluetooth alias first, then the hardware name, then shows a headphones icon.
 Your own binds and overrides go in `hypr/user.lua`: it's gitignored, so `git pull` never touches it.
-Apps for the special workspaces and the editor are read when you press the key, so `user.lua` can swap them:
+**Prefs → Apps → System** sets the desktop defaults for web and email links, folders, plain text, PDF, and common
+image, audio, and video formats. **Shortcuts** sets what Glyph launches for hotkeys and special workspaces.
+The browser, file manager, and editor shortcuts can **Follow system default**. Shortcut choices apply on the next
+keypress. **Use Hyprland config** restores the command from `hypr/variables.lua` or your override in `hypr/user.lua`.
+Custom commands with arguments can still go in `hypr/user.lua`:
 
 ```lua
 local apps = require("variables").apps
@@ -100,7 +106,7 @@ hl.bind("SUPER + G", hl.dsp.global("shell:game"))  -- game mode has no key by de
 
 | | |
 |---|---|
-| **Shell** | `quickshell` 0.3.1+ (Qt 6.9+) · `hyprland` 0.56+ · `hypridle` · `hyprsunset` · `xdg-desktop-portal-hyprland` · `jq` · `curl` · `python3` · `libqalculate` |
+| **Shell** | `quickshell` 0.3.1+ (Qt 6.9+) · `hyprland` 0.56+ · `hypridle` · `hyprsunset` · `xdg-desktop-portal-hyprland` · `jq` · `curl` · `python3` · `python-gobject` · `libqalculate` · `glib2` (`gio`) · `gtk-launch` (GTK 3) |
 | **System** | `sddm` 0.21+ (Qt 6 greeter) · `networkmanager` · `bluez` · `blueman` (Bluetooth pairing agent) · `pipewire` · `pipewire-pulse` · `pipewire-alsa` · `wireplumber` · `upower` · `power-profiles-daemon` · `brightnessctl` · `libnotify` · `playerctl` · `gnome-keyring` · `geoclue` |
 | **Capture** | `grim` · `slurp` · `imagemagick` · `libvips` · `gpu-screen-recorder` · `vulkan-intel` (or GPU Vulkan ICD) · `intel-media-driver` · `cliphist` · `wl-clipboard` |
 | **Terminal** | `kitty` · `zsh` · `starship` · `fastfetch` · `btop` · `cava` · `eza` · `zoxide` · `direnv` |

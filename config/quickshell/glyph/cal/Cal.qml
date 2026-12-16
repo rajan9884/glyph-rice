@@ -35,12 +35,21 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
-        opacity: 0.35 * root.t
+        color: Theme.bg
+        opacity: (Theme.isGlass("panels") ? 0.25 : 0.35) * root.t
         MouseArea { anchors.fill: parent; onClicked: root.close() }
     }
 
+    GlassWall {
+        id: calGlass
+        active: Theme.isGlass("panels") && root.visible
+        screenName: root.screen?.name ?? ""
+        screenW: stage.width
+        screenH: stage.height
+    }
+
     Stage {
+        id: stage
         Rectangle {
             id: panel
             // inner edge of bar pill (14 + 64) and gap 14, slides from bar; across — centered, where clock is
@@ -52,8 +61,17 @@ PanelWindow {
             height: col.height + 52
             opacity: root.t
             radius: Theme.corner(36)
-            color: Theme.s1
-            border { width: 1; color: Theme.s2 }
+            color: calGlass.ready ? "transparent" : Theme.surf("panels", false)
+            border { width: calGlass.ready ? 0 : 1; color: Theme.rim("panels") }
+            Glass {
+                wall: calGlass
+                part: "panels"
+                rad: panel.radius
+                rx: panel.x
+                ry: panel.y
+                sw: stage.width
+                sh: stage.height
+            }
             focus: true
             Keys.onPressed: e => {
                 if (e.key === Qt.Key_Escape) root.close();
@@ -79,7 +97,13 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
                         Num { anchors.verticalCenter: parent.verticalCenter; text: root.en.standaloneMonthName(root.month.getMonth(), Locale.ShortFormat); font.pixelSize: 44 }
-                        Lb { anchors.verticalCenter: parent.verticalCenter; text: root.month.getFullYear() }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: 7
+                            spacing: 2
+                            Lb { text: root.month.getFullYear() }
+                            Lb { text: String(root.month.getMonth() + 1).padStart(2, "0"); px: 10 }
+                        }
                         TapHandler { onTapped: root.shift = 0 }
                     }
                     Row {
@@ -126,7 +150,7 @@ PanelWindow {
                     }
                 }
 
-                Rectangle { width: parent.width; height: 1; color: Theme.s2 }
+                Rectangle { width: parent.width; height: 1; color: Theme.rim("panels") }
 
                 Row {
                     spacing: 24
@@ -161,7 +185,7 @@ PanelWindow {
                                     width: 44
                                     height: 44
                                     radius: 22
-                                    color: on ? Theme.fg : chipHov.hovered ? Theme.s3 : Theme.s2
+                                    color: on ? Theme.fg : chipHov.hovered ? Theme.s3 : Theme.tile("panels")
                                     Text { anchors.centerIn: parent; text: chip.modelData; font { family: Theme.mono; pixelSize: 13 } color: chip.on ? Theme.ink : Theme.fg }
                                     HoverHandler { id: chipHov; cursorShape: Qt.PointingHandCursor }
                                     TapHandler { onTapped: Focus.set(chip.modelData) }
@@ -174,7 +198,7 @@ PanelWindow {
                                 width: 146
                                 height: 44
                                 radius: Theme.corner(22)
-                                color: Focus.running ? Theme.s2 : Theme.fg
+                                color: Focus.running ? Theme.tile("panels") : Theme.fg
                                 Row {
                                     anchors.centerIn: parent
                                     spacing: 8
@@ -202,7 +226,7 @@ PanelWindow {
         width: 44
         height: 44
         radius: 22
-        color: Theme.s2
+        color: Theme.tile("panels")
         Icon { anchors.centerIn: parent; text: parent.icon }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: parent.clicked() }

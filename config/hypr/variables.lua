@@ -117,6 +117,7 @@ return {
     kbTerminal                 = "SUPER + Return",
     kbBrowser                  = "SUPER + SHIFT + B",
     kbEditor                   = "SUPER + SHIFT + K",
+    kbQuickNote                = "SUPER + SHIFT + N", -- quick notes (glyph/note/Note.qml)
     kbFileExplorer             = "SUPER + E",
 
     -- Misc

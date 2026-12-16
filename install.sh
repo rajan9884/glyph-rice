@@ -11,7 +11,7 @@ BACKUP="$HOME/.dots-backup-$(date +%F_%H-%M-%S)"
 
 PACMAN=(
     # base
-    base-devel git curl jq python
+    base-devel git curl jq python python-gobject
     # session
     hyprland hypridle hyprsunset hyprpicker xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
     sddm quickshell gnome-keyring geoclue upower xdg-user-dirs
@@ -23,7 +23,7 @@ PACMAN=(
     # terminal and console tools
     kitty zsh zsh-autosuggestions zsh-syntax-highlighting zsh-completions fzf bat fd ripgrep gum tesseract tesseract-data-eng starship fastfetch btop cava eza zoxide direnv lazygit yazi tmux neovim
     # apps from variables.lua and yazi/strata openers
-    pavucontrol imv mpv zed github-cli poppler unzip ffmpeg yt-dlp deno
+    pavucontrol gtk3 imv mpv zed github-cli poppler unzip ffmpeg yt-dlp deno # gtk3: gtk-launch for Prefs → Apps
     # fonts (cjk — kaomoji in Charms), icons (Papirus-Dark — folder theme base), dark base for gtk.css
     ttf-jetbrains-mono-nerd noto-fonts noto-fonts-cjk noto-fonts-emoji papirus-icon-theme adw-gtk-theme
 )
@@ -46,6 +46,7 @@ LINKS=(
     "$G                                         .config/quickshell/glyph"
     "config/quickshell/rice                     .config/quickshell/rice"
     "config/quickshell/rice/rice                .local/bin/rice"
+    "config/kitty                               .config/kitty"
     "config/qtengine                            .config/qtengine"
     "config/autostart/blueman.desktop           .config/autostart/blueman.desktop"
     "config/electron-flags.conf                 .config/electron-flags.conf"

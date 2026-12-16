@@ -53,6 +53,9 @@ hl.bind("SUPER + K", hl.dsp.global("shell:keys"), { description = "Keybindings c
 hl.bind("SUPER + slash", hl.dsp.global("shell:keys"), { description = "Keybindings cheatsheet" })
 
 -- ── Quickshell Panels & Controls ──
+for _, key in ipairs({ "Caps_Lock", "Num_Lock" }) do
+    hl.bind(key, hl.dsp.global("shell:keyboardLocks"), { release = true, ignore_mods = true, non_consuming = true })
+end
 hl.bind("SUPER + CTRL + A", hl.dsp.global("shell:quick"), { description = "Glyph quick settings" })
 hl.bind("SUPER + CTRL + S", hl.dsp.global("shell:quick"), { description = "Glyph quick settings" })
 hl.bind("SUPER + CTRL + V", hl.dsp.global("shell:clip"), { description = "Clipboard manager" })
@@ -188,15 +191,16 @@ hl.bind(vars.kbCommunicationWs, fn.toggle_special("communication"))
 hl.bind(vars.kbTodoWs, fn.toggle_special("todo"))
 
 -- Apps
-hl.bind(vars.kbTerminal, function() hl.exec_cmd(vars.terminal) end) -- SUPER + Return
-hl.bind("SUPER + Q", function() hl.exec_cmd(vars.terminal) end) -- fallback terminal
-hl.bind(vars.kbBrowser, hl.dsp.exec_cmd(vars.browser)) -- SUPER + SHIFT + B
+hl.bind(vars.kbTerminal, function() fn.launch_app("terminal", vars.terminal) end) -- SUPER + Return
+hl.bind("SUPER + Q", function() fn.launch_app("terminal", vars.terminal) end) -- fallback terminal
+hl.bind(vars.kbBrowser, function() fn.launch_app("browser", vars.browser) end) -- SUPER + SHIFT + B
 hl.bind("SUPER + SHIFT + ALT + B", hl.dsp.exec_cmd(vars.browser .. " --incognito"))
 hl.bind("SUPER + B", hl.dsp.exec_cmd("kitty --class btop -T btop -e btop"))
-hl.bind(vars.kbEditor, function() if vars.apps.editor then hl.exec_cmd(vars.apps.editor) end end)
-hl.bind(vars.kbFileExplorer, hl.dsp.exec_cmd(vars.fileExplorer)) -- SUPER + E
+hl.bind(vars.kbEditor, function() fn.launch_app("editor", vars.apps.editor) end)
+hl.bind(vars.kbQuickNote, hl.dsp.global("shell:note"), { description = "Quick notes panel" })
+hl.bind(vars.kbFileExplorer, function() fn.launch_app("files", vars.fileExplorer) end) -- SUPER + E
 hl.bind("SUPER + SHIFT + F", hl.dsp.exec_cmd("strata"))
-hl.bind("CTRL + ALT + V", hl.dsp.exec_cmd(vars.audioSettings))
+hl.bind("CTRL + ALT + V", function() fn.launch_app("audio", vars.audioSettings) end)
 
 -- Utilities
 hl.bind("Print", hl.dsp.global("shell:shot"))

@@ -12,6 +12,7 @@ import "deck"
 import "glyph"
 import "home"
 import "launcher"
+import "note"
 import "power"
 import "prefs"
 import "quick"
@@ -40,6 +41,7 @@ ShellRoot {
     Buds {}
     Cal { id: cal }
     Clip { id: clip }
+    Note { id: note }
     Charms { id: charms }
     Deck { id: deck }
     Shot { id: shot }
@@ -71,6 +73,7 @@ ShellRoot {
 // hypr like demonshot: its Rules (settings/Rules.qml, same ~/.config/demonshot/rules.json) sets monitor, input,
 // motion, night and hypridle; on top Theme.apply — own border colors, rounding and kitty. We call it on theme change
     Component.onCompleted: {
+        termGlass = Theme.isGlass("term");
         hypr();
         if (Theme.state.paint) Theme.apps(); // rice start sets links to term/ — color must be returned
         Rules.night();
@@ -115,9 +118,19 @@ ShellRoot {
             Theme.state.paintAt = 0;
         }
     }
+    property bool termGlass: false
     Connections {
         target: Theme.state
         function onRoundingChanged() { Theme.apply(); }
+        function onGlassChanged() {
+            const on = Theme.isGlass("term");
+            if (on === shell.termGlass) return;
+            shell.termGlass = on;
+            Theme.apply();
+        }
+        function onGlassAlphaChanged() { if (Theme.isGlass("term")) Theme.apply(); }
+        function onNotifyCapsLockChanged() { if (Theme.state.notifyCapsLock) Sys.refreshKeyboard(); }
+        function onNotifyNumLockChanged() { if (Theme.state.notifyNumLock) Sys.refreshKeyboard(); }
     }
     // ultra mode toggles blur and shadows over settings — windows repaint (hertz and motion set by Rules.setMode itself).
     // Game — same plus animations
@@ -137,10 +150,12 @@ ShellRoot {
     Shortcut { name: "quick"; description: "quick settings"; onPressed: quick.toggle() }
     Shortcut { name: "ward"; description: "quick settings"; onPressed: quick.toggle() } // Super+N at demonshot — same toggles
     Shortcut { name: "settings"; description: "settings"; onPressed: prefs.toggle() }
+    Shortcut { name: "keyboardLocks"; description: "refresh Caps Lock and Num Lock"; onReleased: if (Theme.state.notifyCapsLock || Theme.state.notifyNumLock) Sys.refreshKeyboard() }
     Shortcut { name: "power"; description: "power menu"; onPressed: power.visible ? power.close() : power.open() }
     Shortcut { name: "shot"; description: "screenshot"; onPressed: shot.open() }
     Shortcut { name: "pact"; description: "vpn: cloudflare warp"; onPressed: Sys.toggleVpn() }
     Shortcut { name: "clip"; description: "clipboard"; onPressed: clip.toggle() }
+    Shortcut { name: "note"; description: "quick note"; onPressed: note.toggle() }
     Shortcut { name: "charms"; description: "emoji, kaomoji, symbols"; onPressed: charms.toggle() }
     Shortcut { name: "wall"; description: "wallpapers"; onPressed: walls.toggle() }
     Shortcut { name: "menu"; description: "app launcher menu"; onPressed: launcher.toggle() }

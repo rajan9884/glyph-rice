@@ -15,6 +15,7 @@ var KEYBINDINGS = [
     { cat: "apps", desc: "File Manager (Strata)", keys: ["SUPER", "E"], detail: "Launch Strata (also Super+Shift+F)" },
     { cat: "apps", desc: "System Monitor", keys: ["SUPER", "B"], detail: "Kitty running btop" },
     { cat: "apps", desc: "Clipboard History", keys: ["SUPER", "CTRL", "V"], detail: "Quickshell clipboard manager popup" },
+    { cat: "apps", desc: "Quick Notes", keys: ["SUPER", "SHIFT", "N"], detail: "Markdown quick notes & per-note reminders" },
     { cat: "apps", desc: "Keybindings Cheatsheet", keys: ["SUPER", "K"], detail: "Interactive cheatsheet (also Super+/)" },
     { cat: "apps", desc: "Quick Settings", keys: ["SUPER", "CTRL", "A"], detail: "WiFi, Bluetooth, Audio & Power profiles" },
     { cat: "apps", desc: "Notifications & Calendar", keys: ["SUPER", "N"], detail: "Ward notification center & calendar" },

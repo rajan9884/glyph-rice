@@ -50,9 +50,12 @@ void main() {
     vec3 col = has > 0.5 ? mix(bg.rgb, mix(rgb, mix(lo.rgb, hi.rgb, l), mono), bright) : bg.rgb;
     col = mix(col, hi.rgb, 0.4 * crest);
 
-    // dot: radius from "entire cell" (photo) to .3 pitch (like Dm), expands at crest
+    // dot: radius from "entire cell" (photo) to .3 pitch (like Dm), expands at crest.
+    // bg.a < 1 (glass cat tile): gaps between dots and transparent regions in gif let tile glass show through
     float r = pitch * mix(0.75, 0.3, d) * (1.0 + 0.55 * crest);
     float m = 1.0 - smoothstep(r - 0.6, r + 0.6, distance(p, c));
-    float a = has > 0.5 ? 1.0 : m * crest;
-    fragColor = vec4(mix(bg.rgb, col, m) * a, a) * qt_Opacity;
+    float dotA = max(bg.a, t.a);
+    float a = has > 0.5 ? mix(bg.a, dotA, m) : m * crest;
+    vec3 outRgb = has > 0.5 ? mix(bg.rgb * bg.a, col * dotA, m) : col * a;
+    fragColor = vec4(outRgb, a) * qt_Opacity;
 }
