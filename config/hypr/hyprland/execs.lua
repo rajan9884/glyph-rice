@@ -20,10 +20,9 @@ hl.on("hyprland.start", function()
     -- Keyring and auth
     hl.exec_cmd("gnome-keyring-daemon --start --components=secrets")
 
-    -- Bluetooth pairing agent: handles PIN/confirmation prompts for pairing.
-    -- Its SNI tray icon is filtered out in bar/SysTray.qml — bar uses Quickshell.Bluetooth natively.
-    -- Autostart duplicate suppressed via ~/.config/autostart/blueman.desktop (Hidden=true).
-    hl.exec_cmd("blueman-applet")
+    -- Bluetooth pairing agent disabled by default to save idle RAM (~127 MB);
+    -- bar/quick settings use Quickshell.Bluetooth natively. Launch blueman-applet manually if pairing requires a PIN prompt.
+    -- hl.exec_cmd("blueman-applet")
 
     -- Clipboard history
     hl.exec_cmd("wl-paste --type text --watch cliphist store")

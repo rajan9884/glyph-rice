@@ -36,7 +36,7 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Theme.bg
-        opacity: (Theme.isGlass("panels") ? 0.25 : 0.35) * root.t
+        opacity: (Theme.isGlass("panels") ? 0.18 : 0.35) * root.t
         MouseArea { anchors.fill: parent; onClicked: root.close() }
     }
 
@@ -61,7 +61,7 @@ PanelWindow {
             height: col.height + 52
             opacity: root.t
             radius: Theme.corner(36)
-            color: calGlass.ready ? "transparent" : Theme.surf("panels", false)
+            color: calGlass.ready ? "transparent" : Theme.surf("panels")
             border { width: calGlass.ready ? 0 : 1; color: Theme.rim("panels") }
             Glass {
                 wall: calGlass

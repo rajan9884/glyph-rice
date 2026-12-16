@@ -123,9 +123,7 @@ ShellRoot {
         target: Theme.state
         function onRoundingChanged() { Theme.apply(); }
         function onGlassChanged() {
-            const on = Theme.isGlass("term");
-            if (on === shell.termGlass) return;
-            shell.termGlass = on;
+            shell.termGlass = Theme.isGlass("term");
             Theme.apply();
         }
         function onGlassAlphaChanged() { if (Theme.isGlass("term")) Theme.apply(); }

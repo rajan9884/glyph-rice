@@ -179,7 +179,7 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.isGlass("panels") ? Theme.fade(Theme.bg, 0.42) : Theme.scrim
+        color: Theme.isGlass("panels") ? Theme.fade(Theme.bg, 0.18) : Theme.scrim
         opacity: root.t
         MouseArea { anchors.fill: parent; onClicked: root.close() }
     }
@@ -203,7 +203,7 @@ PanelWindow {
             height: Math.min(stage.height - 280, 30 + 66 + 20 + body.height + 34)
             opacity: root.t
             radius: Theme.corner(44)
-            color: panelGlass.ready ? "transparent" : Theme.surf("panels", false)
+            color: panelGlass.ready ? "transparent" : Theme.surf("panels")
             border { width: panelGlass.ready ? 0 : 1; color: Theme.rim("panels") }
             Glass { wall: panelGlass; part: "panels"; rad: panel.radius; rx: panel.x; ry: panel.y; sw: stage.width; sh: stage.height }
             MouseArea { anchors.fill: parent }
@@ -367,7 +367,7 @@ PanelWindow {
             Behavior on height { enabled: menu.visible; NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
             opacity: root.t * mt
             radius: Theme.corner(28)
-            color: panelGlass.ready ? "transparent" : Theme.isGlass("panels") ? Theme.surf("panels", false) : Theme.s2
+            color: panelGlass.ready ? "transparent" : Theme.isGlass("panels") ? Theme.surf("panels") : Theme.s2
             border { width: panelGlass.ready ? 0 : 1; color: Theme.isGlass("panels") ? Theme.rim("panels") : Theme.s3 }
             Glass { wall: panelGlass; part: "panels"; rad: menu.radius; rx: menu.x; ry: menu.y; sw: stage.width; sh: stage.height }
             clip: true

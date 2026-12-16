@@ -15,8 +15,8 @@ PACMAN=(
     # session
     hyprland hypridle hyprsunset hyprpicker xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
     sddm quickshell gnome-keyring geoclue upower xdg-user-dirs
-    # audio, network, bluetooth
-    pipewire pipewire-pulse pipewire-alsa wireplumber networkmanager bluez bluez-utils blueman power-profiles-daemon
+    # audio, network, bluetooth, power
+    pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber rtkit sof-firmware alsa-utils wireless-regdb networkmanager bluez bluez-utils blueman power-profiles-daemon thermald powertop
     # utilities invoked by keybinds and shell
     brightnessctl playerctl wl-clipboard cliphist grim slurp imagemagick libvips libqalculate
     gpu-screen-recorder vulkan-intel intel-media-driver libva-utils ydotool libnotify trash-cli
@@ -124,6 +124,7 @@ packages() {
     local pa; pa=$(pacman -Qq pulseaudio-{bluetooth,jack,lirc,rtp,zeroconf,equalizer,equalizer-ladspa} 2>/dev/null || true)
     [ -z "$pa" ] || sudo pacman -R $pa
     pacman -Q pulseaudio &>/dev/null && say "pacman will ask \"Remove pulseaudio?\": answer y, pipewire-pulse replaces it"
+    pacman -Q jack2 &>/dev/null && sudo pacman -Rdd --noconfirm jack2
     # without --noconfirm: on conflict (pulseaudio → pipewire-pulse) it would default to 'no' and abort
     sudo pacman -Syu --needed "${PACMAN[@]}"
 
@@ -144,20 +145,30 @@ packages() {
 
 services() {
     say "services"
+    sudo systemctl enable --now thermald 2>/dev/null || sudo systemctl enable thermald
     sudo systemctl enable NetworkManager bluetooth power-profiles-daemon
+    sudo systemctl disable --now systemd-networkd.service systemd-networkd.socket systemd-networkd-varlink.socket systemd-networkd-varlink-metrics.socket systemd-networkd-resolve-hook.socket systemd-networkd-wait-online.service NetworkManager-wait-online.service 2>/dev/null || true
     systemctl is-enabled -q display-manager.service 2>/dev/null || sudo systemctl enable sddm
     systemctl --user enable pipewire-pulse.socket wireplumber ydotool
     sudo usermod -aG video "$USER" # brightnessctl
 
-    # Dynamic power profile switching on AC (performance) / Battery (balanced)
+    # Dynamic power profile switching on AC (balanced) / Battery (power-saver) + PCIe/sysctl power tuning
     sudo cp "$DOTS/config/scripts/power-profile-switch" /usr/local/bin/power-profile-switch
     sudo chmod +x /usr/local/bin/power-profile-switch
     sudo cp "$DOTS/config/udev/99-power-switch.rules" /etc/udev/rules.d/99-power-switch.rules
+    sudo cp "$DOTS/config/udev/99-laptop-power.rules" /etc/udev/rules.d/99-laptop-power.rules
+    sudo cp "$DOTS/config/sysctl/99-laptop-power.conf" /etc/sysctl.d/99-laptop-power.conf
     sudo cp "$DOTS/config/systemd/power-profile-switch.service" /etc/systemd/system/power-profile-switch.service
     sudo cp "$DOTS/config/polkit/49-warp-svc.rules" /etc/polkit-1/rules.d/49-warp-svc.rules
     sudo udevadm control --reload 2>/dev/null || true
+    sudo udevadm trigger --subsystem-match=pci --action=add 2>/dev/null || true
+    sudo sysctl --system >/dev/null 2>&1 || true
     sudo systemctl daemon-reload 2>/dev/null || true
     sudo systemctl enable power-profile-switch.service 2>/dev/null || true
+    if [ -f /etc/kernel/cmdline ] && ! grep -q "pcie_aspm.policy=" /etc/kernel/cmdline; then
+        sudo sed -i 's/$/ pcie_aspm.policy=powersave/' /etc/kernel/cmdline
+        sudo mkinitcpio -P >/dev/null 2>&1 || true
+    fi
 
     # ydotool writes to /dev/uinput: access given to active desktop user (uaccess, like steam-devices). Not 'input' group: that
     # reads /dev/input/event* — any user process could snoop keystrokes/passwords. Takes effect after reboot

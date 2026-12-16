@@ -730,7 +730,7 @@ PanelWindow {
             ]
             readonly property int glassCount: Theme.glassParts.filter(k => Theme.isGlass(k)).length
             // live transparency level for miniature (while dragging the ring — without writing glyph.json on every step)
-            readonly property real previewAlpha: Theme.glassFillAlpha(glassDial.v)
+            readonly property real previewAlpha: Theme.glassFillAlpha(glassDial.v, true)
             caption: `look · the home screen, live${glassCount ? ` · lucent ${glassCount}/${Theme.glassParts.length} · ${Math.round(glassDial.v)} %` : ""}`
             property bool dim: false // colon went out
             Timer { running: look.visible && root.visible && Theme.state.blink; interval: 500; repeat: true; onTriggered: look.dim = !look.dim }
@@ -744,6 +744,26 @@ PanelWindow {
                     Mini {
                         barColor: Theme.isGlass("bar") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
                         Orb { visible: Theme.state.orb; x: 400; y: 110; scale: 330 / 1100; transformOrigin: Item.TopLeft }
+                        // mini notification island pill at top center
+                        Rectangle {
+                            x: (parent.width - width) / 2
+                            y: Theme.state.barAt === "top" ? 38 : 18
+                            width: 132
+                            height: 22
+                            radius: Theme.corner(11)
+                            color: Theme.isGlass("island") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
+                            border { width: 1; color: Theme.rim("island") }
+                            Behavior on color { ColorAnimation { duration: Theme.t } }
+                            Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                            Sheen { active: Theme.isGlass("island"); rad: parent.radius }
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: Theme.accent }
+                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 52; height: 4; radius: 2; color: Theme.s3 }
+                                Lb { text: "island"; px: 7; color: Theme.grey }
+                            }
+                        }
                         Row {
                             x: 60
                             y: 52
@@ -762,6 +782,67 @@ PanelWindow {
                             lineHeight: 1.1
                             color: Theme.fg
                         }
+                        // mini live previews for terminal, quick, panels below greeting
+                        Row {
+                            x: 62
+                            y: 332
+                            spacing: 10
+                            Rectangle {
+                                width: 124
+                                height: 68
+                                radius: Theme.corner(14)
+                                color: Theme.isGlass("term") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
+                                border { width: 1; color: Theme.rim("term") }
+                                Behavior on color { ColorAnimation { duration: Theme.t } }
+                                Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                                Sheen { active: Theme.isGlass("term"); rad: parent.radius }
+                                Column {
+                                    anchors { fill: parent; margins: 10 }
+                                    spacing: 6
+                                    Lb { text: ">_ term"; px: 8; color: Theme.fg }
+                                    Rectangle { width: 68; height: 4; radius: 2; color: Theme.s3 }
+                                    Rectangle { width: 46; height: 4; radius: 2; color: Theme.mute }
+                                }
+                            }
+                            Rectangle {
+                                width: 124
+                                height: 68
+                                radius: Theme.corner(14)
+                                color: Theme.isGlass("quick") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
+                                border { width: 1; color: Theme.rim("quick") }
+                                Behavior on color { ColorAnimation { duration: Theme.t } }
+                                Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                                Sheen { active: Theme.isGlass("quick"); rad: parent.radius }
+                                Column {
+                                    anchors { fill: parent; margins: 10 }
+                                    spacing: 6
+                                    Lb { text: "quick"; px: 8; color: Theme.grey }
+                                    Row {
+                                        spacing: 6
+                                        Rectangle { width: 48; height: 14; radius: 7; color: Theme.fg }
+                                        Rectangle { width: 48; height: 14; radius: 7; color: Theme.isGlass("quick") ? Theme.fade(Theme.s2, Theme.glassTileAlpha(glassDial.v, true)) : Theme.s2 }
+                                    }
+                                    Seg { width: 102; height: 4; n: 10; f: 0.6 }
+                                }
+                            }
+                            Rectangle {
+                                width: 124
+                                height: 68
+                                radius: Theme.corner(14)
+                                color: Theme.isGlass("panels") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
+                                border { width: 1; color: Theme.rim("panels") }
+                                Behavior on color { ColorAnimation { duration: Theme.t } }
+                                Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                                Sheen { active: Theme.isGlass("panels"); rad: parent.radius }
+                                Column {
+                                    anchors { fill: parent; margins: 10 }
+                                    spacing: 6
+                                    Lb { text: "panels"; px: 8; color: Theme.grey }
+                                    Rectangle { width: 102; height: 12; radius: 6; color: Theme.isGlass("panels") ? Theme.fade(Theme.s2, Theme.glassTileAlpha(glassDial.v, true)) : Theme.s2 }
+                                    Rectangle { width: 72; height: 4; radius: 2; color: Theme.s3 }
+                                }
+                            }
+                        }
                         // mini home widgets on the right — show widgets transparency over orb and grid
                         Rectangle {
                             x: 492
@@ -773,6 +854,7 @@ PanelWindow {
                             border { width: 1; color: Theme.rim("widgets") }
                             Behavior on color { ColorAnimation { duration: Theme.t } }
                             Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                            Sheen { active: Theme.isGlass("widgets"); rad: parent.radius }
                             Ring { anchors { fill: parent; margins: 8 } n: 28; dot: 3; f: 0.68 }
                             Num { anchors.centerIn: parent; text: "22°"; font.pixelSize: 28 }
                         }
@@ -786,6 +868,7 @@ PanelWindow {
                             border { width: 1; color: Theme.rim("widgets") }
                             Behavior on color { ColorAnimation { duration: Theme.t } }
                             Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                            Sheen { active: Theme.isGlass("widgets"); rad: parent.radius }
                             Column {
                                 x: 14
                                 y: 14
@@ -804,11 +887,32 @@ PanelWindow {
                             border { width: 1; color: Theme.rim("widgets") }
                             Behavior on color { ColorAnimation { duration: Theme.t } }
                             Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                            Sheen { active: Theme.isGlass("widgets"); rad: parent.radius }
                             Column {
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 18 }
                                 spacing: 12
                                 Lb { text: "widgets · lucent"; px: 9 }
                                 Seg { width: parent.width; height: 4; n: 18; f: 0.55 }
+                            }
+                        }
+                        // mini deck pill at bottom center
+                        Rectangle {
+                            visible: Theme.state.deck.length > 0
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 422
+                            width: 220
+                            height: 28
+                            radius: Theme.corner(14)
+                            color: Theme.isGlass("deck") ? Theme.fade(Theme.s1, look.previewAlpha) : Theme.s1
+                            border { width: 1; color: Theme.rim("deck") }
+                            Behavior on color { ColorAnimation { duration: Theme.t } }
+                            Behavior on border.color { ColorAnimation { duration: Theme.t } }
+                            Sheen { active: Theme.isGlass("deck"); rad: parent.radius }
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 10
+                                Lb { text: "deck"; px: 8; color: Theme.grey }
+                                Seg { anchors.verticalCenter: parent.verticalCenter; width: 110; height: 4; n: 11; f: 0.45 }
                             }
                         }
                         // Glyph bars: right volume, bottom progress
@@ -1608,7 +1712,20 @@ PanelWindow {
         Lb { text: parent.caption }
     }
 
-    // screen miniature 16:10: wallpaper (dot grid if on) and bar; k — logical px of screen to px layout
+    // subtle top sheen for frosted Lucent glass cards in Mini preview
+    component Sheen: Rectangle {
+        property bool active: false
+        property real rad: 0
+        anchors.fill: parent
+        radius: rad
+        visible: active
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Theme.fade(Theme.fg, Theme.light ? 0.18 : 0.11) }
+            GradientStop { position: 0.6; color: "transparent" }
+        }
+    }
+
+    // screen miniature 16:10: wallpaper (image or dot grid if on) and bar; k — logical px of screen to px layout
     component Mini: Rectangle {
         id: mini
         property color barColor: Theme.surf("bar")
@@ -1616,13 +1733,21 @@ PanelWindow {
         width: 760
         height: 475
         radius: 24
+        clip: true
         color: Theme.bg
         border { width: 1; color: Theme.s3 }
         Image {
-            visible: Theme.state.grid
+            visible: !!Theme.wallSrc(Theme.wall)
+            anchors.fill: parent
+            fillMode: Image.PreserveAspectCrop
+            source: Theme.url(Theme.wallSrc(Theme.wall))
+            opacity: (Theme.state.wallBright / 100) * 0.85
+        }
+        Image {
+            visible: Theme.state.grid && !Theme.wallSrc(Theme.wall)
             anchors { fill: parent; margins: 12 }
             fillMode: Image.Tile
-            source: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="1" fill="#${Theme.hex(Theme.s2)}"/></svg>`)
+            source: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="1.3" fill="#${Theme.hex(Theme.s3)}"/></svg>`)
         }
         // bar at own edge: offset 14 and thickness 64 — px layout, on screen they are Theme.s logical
         Rectangle {
@@ -1637,6 +1762,7 @@ PanelWindow {
             border { width: 1; color: Theme.rim("bar") }
             Behavior on color { ColorAnimation { duration: Theme.t } }
             Behavior on border.color { ColorAnimation { duration: Theme.t } }
+            Sheen { active: Theme.isGlass("bar"); rad: parent.radius }
         }
     }
 

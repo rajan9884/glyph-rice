@@ -1,0 +1,3 @@
+# Enable runtime power management for PCIe NVMe SSDs and Intel CNVi Wi-Fi
+ACTION=="add", SUBSYSTEM=="pci", ATTR{class}=="0x010802", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0x51f1", ATTR{power/control}="auto"
